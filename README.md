@@ -1,22 +1,24 @@
 # DeepSeek Shell Android
 
-Kotlin-based Android shell project bundling a Debian ARM64 userspace, Node.js 24, DeepSeek Harness (DSH), PRoot/chroot launch support, and an embedded Android WebView.
+Kotlin-based Android shell project bundling Debian ARM64 userspace, Node.js 24, DeepSeek Harness (DSH), PRoot/chroot launch support, and an embedded Android WebView.
 
-## Source
+## Source archive
 
-The complete Gradle project is packaged in [DeepSeekShell-Android-project.zip](./DeepSeekShell-Android-project.zip). Extract it into a directory and open that directory in Android Studio.
+The source project is stored in three ordered binary chunks under `payload/`. To reconstruct it manually:
+
+```bash
+cat payload/source.tar.xz.part* > DeepSeekShell-Android-project.tar.xz
+tar -xJf DeepSeekShell-Android-project.tar.xz
+```
 
 ## CI build
 
-The GitHub Actions workflow in this repository extracts the source archive, builds the ARM64 PRoot helpers and Debian rootfs, runs Kotlin core tests, then builds and uploads the debug APK.
-
-Open **Actions → Android APK** to inspect the run and download `deepseek-shell-debug-apk`.
+Open **Actions → Android APK**. The workflow reconstructs and extracts the source archive, builds the ARM64 PRoot helpers and Debian rootfs, runs Kotlin core tests, builds the debug APK, and uploads the `deepseek-shell-debug-apk` artifact.
 
 ## Important
 
-- This is an engineering baseline, not a claim of successful testing on every Android device.
-- Unrooted devices use PRoot; `chroot` requires a rooted device and explicit privilege handling.
+- This is an engineering baseline; successful operation on every Android device is not claimed.
+- Unrooted devices use PRoot. `chroot` requires a rooted device and explicit privilege handling.
 - PRoot is not a kernel security boundary.
-- DSH is launched on loopback only; do not expose its control endpoint to untrusted networks.
+- DSH is launched on loopback only. Do not expose its control endpoint to untrusted networks.
 - Review the bundled README and THIRD_PARTY_NOTICES before redistribution.
-
