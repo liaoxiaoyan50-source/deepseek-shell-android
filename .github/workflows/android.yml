@@ -40,6 +40,9 @@ jobs:
       - name: Apply Android API 36 compatibility patch
         run: patch --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/android-api-36.patch
 
+      - name: Apply Debian rootfs streaming installer patch
+        run: patch --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/runtime-rootfs-streaming.patch
+
       - name: Build PRoot and Debian runtime
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         run: |
@@ -55,6 +58,30 @@ jobs:
         run: |
           gradle wrapper --gradle-version 8.13 --distribution-type bin
           ./gradlew --no-daemon :core:test :app:assembleDebug
+      - name: Verify Debian rootfs is packaged inside APK
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          ROOTFS="app/src/main/assets/runtime/debian-arm64.tar.gz"
+          HASH_FILE="app/src/main/assets/runtime/debian-arm64.sha256"
+          test -s "$APK"
+          test -s "$ROOTFS"
+          test -s "$HASH_FILE"
+          gzip -t "$ROOTFS"
+          EXPECTED="$(tr -d '[:space:]' < "$HASH_FILE")"
+          BUILT="$(sha256sum "$ROOTFS" | awk '{print $1}')"
+          test "$BUILT" = "$EXPECTED"
+          APK_ENTRIES="$(unzip -Z1 "$APK")"
+          grep -Fx "assets/runtime/debian-arm64.tar.gz" <<< "$APK_ENTRIES" >/dev/null
+          grep -Fx "assets/runtime/debian-arm64.sha256" <<< "$APK_ENTRIES" >/dev/null
+          APK_HASH="$(unzip -p "$APK" assets/runtime/debian-arm64.sha256 | tr -d '[:space:]')"
+          test "$APK_HASH" = "$EXPECTED"
+          APK_ROOTFS_HASH="$(unzip -p "$APK" assets/runtime/debian-arm64.tar.gz | sha256sum | awk '{print $1}')"
+          test "$APK_ROOTFS_HASH" = "$EXPECTED"
+          echo "Verified Debian ARM64 rootfs and SHA-256 are embedded in $APK"
+
 
       - name: Publish APK to GitHub Release
         working-directory: ${{ runner.temp }}/deepseek-shell-android

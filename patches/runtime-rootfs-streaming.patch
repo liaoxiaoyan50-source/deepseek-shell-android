@@ -1,0 +1,168 @@
+--- a/core/src/main/kotlin/io/github/deepseekshell/core/RuntimeArchiveVerifier.kt
++++ b/core/src/main/kotlin/io/github/deepseekshell/core/RuntimeArchiveVerifier.kt
+@@ -1,22 +1,30 @@
+ package io.github.deepseekshell.core
+ 
+ import java.io.File
++import java.io.InputStream
+ import java.security.MessageDigest
+ 
+ object RuntimeArchiveVerifier {
+-    fun sha256(file: File): String {
++    fun sha256(file: File): String = file.inputStream().buffered().use(::sha256)
++
++    /** Reads the complete stream without closing it; the caller owns the stream. */
++    fun sha256(input: InputStream): String {
+         val digest = MessageDigest.getInstance("SHA-256")
+-        file.inputStream().buffered().use { input ->
+-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+-            while (true) {
+-                val count = input.read(buffer)
+-                if (count < 0) break
+-                digest.update(buffer, 0, count)
+-            }
++        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
++        while (true) {
++            val count = input.read(buffer)
++            if (count < 0) break
++            digest.update(buffer, 0, count)
+         }
+         return digest.digest().joinToString("") { "%02x".format(it) }
+     }
+ 
++    fun matches(input: InputStream, expectedSha256: String): Boolean {
++        val normalized = expectedSha256.trim().lowercase()
++        if (!normalized.matches(Regex("[0-9a-f]{64}"))) return false
++        return sha256(input) == normalized
++    }
++
+     fun matches(file: File, expectedSha256: String): Boolean {
+         val normalized = expectedSha256.trim().lowercase()
+         if (!normalized.matches(Regex("[0-9a-f]{64}"))) return false
+--- a/core/src/test/kotlin/io/github/deepseekshell/core/RuntimeArchiveVerifierTest.kt
++++ b/core/src/test/kotlin/io/github/deepseekshell/core/RuntimeArchiveVerifierTest.kt
+@@ -4,9 +4,27 @@
+ import org.junit.Assert.assertTrue
+ import org.junit.Test
+ import java.io.File
++import java.io.ByteArrayInputStream
++import java.io.FilterInputStream
+ 
+ class RuntimeArchiveVerifierTest {
+     @Test
++    fun `verifies a runtime archive stream without taking ownership of it`() {
++        var wasClosed = false
++        val input = object : FilterInputStream(ByteArrayInputStream("payload".toByteArray())) {
++            override fun close() {
++                wasClosed = true
++                super.close()
++            }
++        }
++        val expected = "239f59ed55e737c77147cf55ad0c1b030b6d7ee748a7426952f9b852d5a935e"
++
++        assertTrue(RuntimeArchiveVerifier.matches(input, expected))
++        assertTrue(input.read() == -1)
++        assertFalse(wasClosed)
++    }
++
++    @Test
+     fun `verifies the runtime archive against SHA-256`() {
+         val file = File.createTempFile("runtime", ".bin")
+         try {
+--- a/scripts/smoke-core.sh
++++ b/scripts/smoke-core.sh
+@@ -6,6 +6,7 @@
+ cat > "$OUT/Smoke.kt" <<'KOTLIN'
+ import io.github.deepseekshell.core.*
+ import java.io.File
++import java.io.ByteArrayInputStream
+ 
+ fun main() {
+     check(DshStartupUrlParser.parse("dsh web: http://127.0.0.1:3080/token") == "http://127.0.0.1:3080/token")
+--- a/app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt
++++ b/app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt
+@@ -9,7 +9,7 @@
+ import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
+ import java.io.BufferedInputStream
+ import java.io.File
+-import java.io.FileOutputStream
++import java.io.InputStream
+ import java.io.IOException
+ import java.nio.file.Files
+ import java.nio.file.Path
+@@ -43,20 +43,19 @@
+             return rootFs
+         }
+ 
+-        val archive = File(context.cacheDir, "debian-arm64.tar.gz")
+-        try {
++        // Verify directly from APK assets. Copying this ~500 MiB archive into cache first
++        // needlessly doubles peak storage use and could be misreported as a missing asset.
++        val archiveIsValid = try {
+             context.assets.open(ARCHIVE_ASSET).use { input ->
+-                FileOutputStream(archive).use { output -> input.copyTo(output) }
++                RuntimeArchiveVerifier.matches(input, expectedHash)
+             }
+         } catch (error: Exception) {
+             throw RuntimePayloadMissingException(
+-                "APK 内没有 Debian rootfs。将 runtime/debian-arm64.tar.gz 放入 app/src/main/assets 后重新打包。",
++                "无法读取 APK 资源 $ARCHIVE_ASSET。请确认安装的是包含 Debian rootfs 的完整 APK。",
+                 error,
+             )
+         }
+-
+-        if (!RuntimeArchiveVerifier.matches(archive, expectedHash)) {
+-            archive.delete()
++        if (!archiveIsValid) {
+             throw SecurityException("Debian 运行时 SHA-256 校验失败，拒绝解包")
+         }
+ 
+@@ -64,7 +63,7 @@
+         tempRoot.deleteRecursively()
+         tempRoot.mkdirs()
+         try {
+-            extractTarGz(archive, tempRoot)
++            context.assets.open(ARCHIVE_ASSET).use { input -> extractTarGz(input, tempRoot) }
+             check(File(tempRoot, "usr/bin/node").exists()) { "运行时归档缺少 /usr/bin/node" }
+             check(File(tempRoot, "usr/bin/dsh").exists()) { "运行时归档缺少 /usr/bin/dsh" }
+ 
+@@ -73,9 +72,10 @@
+             marker.writeText(expectedHash.lowercase())
+         } catch (error: Exception) {
+             tempRoot.deleteRecursively()
++            if (error.isNoSpaceLeft()) {
++                throw IOException("设备存储空间不足，无法解包 Debian rootfs。请释放数 GB 空间后重试。", error)
++            }
+             throw error
+-        } finally {
+-            archive.delete()
+         }
+         refreshDnsConfig(rootFs)
+         return rootFs
+@@ -98,13 +98,13 @@
+         } + "options edns0\n")
+     }
+ 
+-    private fun extractTarGz(archive: File, destination: File) {
++    private fun extractTarGz(archive: InputStream, destination: File) {
+         val root = destination.toPath().toAbsolutePath().normalize()
+         val permissions = mutableListOf<Pair<Path, Int>>()
+         val hardLinks = mutableListOf<Triple<Path, Path, Int>>()
+ 
+         TarArchiveInputStream(
+-            GzipCompressorInputStream(BufferedInputStream(archive.inputStream())),
++            GzipCompressorInputStream(BufferedInputStream(archive)),
+         ).use { tar ->
+             while (true) {
+                 val entry = tar.nextTarEntry ?: break
+@@ -183,3 +183,10 @@
+ }
+ 
+ class RuntimePayloadMissingException(message: String, cause: Throwable? = null) : IOException(message, cause)
++
++private fun Throwable.isNoSpaceLeft(): Boolean =
++    generateSequence(this) { it.cause }.any { cause ->
++        val message = cause.message.orEmpty()
++        message.contains("No space left on device", ignoreCase = true) ||
++            message.contains("ENOSPC", ignoreCase = true)
++    }
