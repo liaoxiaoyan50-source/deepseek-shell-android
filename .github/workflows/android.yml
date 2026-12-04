@@ -88,8 +88,8 @@ jobs:
           test "$asset_count" -eq 2
           test ! -L app/generated-runtime-assets/runtime/debian-arm64.tar.gz
           test ! -L app/generated-runtime-assets/runtime/debian-arm64.sha256
-          "${GITHUB_WORKSPACE}/scripts/test-prepare-android-runtime-assets.sh"
-          "${GITHUB_WORKSPACE}/scripts/prepare-android-runtime-assets.sh" \
+          bash "${GITHUB_WORKSPACE}/scripts/test-prepare-android-runtime-assets.sh"
+          bash "${GITHUB_WORKSPACE}/scripts/prepare-android-runtime-assets.sh" \
             "app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt" \
             "app/generated-runtime-assets"
           test -s app/generated-runtime-assets/runtime/debian-arm64.tgz
