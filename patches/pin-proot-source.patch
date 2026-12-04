@@ -1,6 +1,6 @@
 --- a/scripts/build-proot.sh
 +++ b/scripts/build-proot.sh
-@@ -19,3 +19,15 @@
+@@ -19,3 +19,16 @@
 -if [[ ! -d "$WORK/.git" ]]; then
 -  git clone --depth 1 https://github.com/berilevi/proot-static.git "$WORK"
 -fi
