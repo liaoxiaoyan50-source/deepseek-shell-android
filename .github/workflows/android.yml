@@ -39,19 +39,19 @@ jobs:
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
 
       - name: Apply Android API 36 compatibility patch
-        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/android-api-36.patch
+        run: patch --batch --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/android-api-36.patch
 
       - name: Apply Debian rootfs streaming installer patch
-        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/runtime-rootfs-streaming.patch
+        run: patch --batch --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/runtime-rootfs-streaming.patch
 
       - name: Apply Android runtime assets source-set patch
-        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/runtime-assets-source-set.patch
+        run: patch --batch --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/runtime-assets-source-set.patch
 
       - name: Pin PRoot upstream source and build
-        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/pin-proot-source.patch
+        run: patch --batch --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/pin-proot-source.patch
 
       - name: Allow required DSH dependency install scripts
-        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/allow-dsh-install-scripts.patch
+        run: patch --batch --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/allow-dsh-install-scripts.patch
 
       - name: Build PRoot and Debian runtime
         working-directory: ${{ runner.temp }}/deepseek-shell-android
