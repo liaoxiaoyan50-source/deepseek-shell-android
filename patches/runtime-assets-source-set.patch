@@ -1,0 +1,9 @@
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@
+ android {
++    sourceSets {
++        getByName("main") {
++            assets.srcDir("generated-runtime-assets")
++        }
++    }
