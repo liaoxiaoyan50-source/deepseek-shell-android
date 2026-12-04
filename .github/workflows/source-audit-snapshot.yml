@@ -23,6 +23,17 @@ jobs:
           tar -tJf "$RUNNER_TEMP/source.tar.xz" > "$RUNNER_TEMP/manifest.txt"
           tar -xJf "$RUNNER_TEMP/source.tar.xz" -C "$RUNNER_TEMP/project"
           echo "SOURCE_ARCHIVE_SHA256=$(sha256sum "$RUNNER_TEMP/source.tar.xz" | awk '{print $1}')"
+          echo "=== PATCH DRY-RUN AGAINST THE UNMODIFIED SOURCE ARCHIVE ==="
+          for patch_file in \
+            android-api-36.patch \
+            runtime-rootfs-streaming.patch \
+            runtime-assets-source-set.patch \
+            pin-proot-source.patch \
+            allow-dsh-install-scripts.patch; do
+            echo "Checking $patch_file"
+            patch --dry-run --batch --fuzz=0 --directory "$RUNNER_TEMP/project" -p1 < "$GITHUB_WORKSPACE/patches/$patch_file"
+          done
+
           echo "=== MANIFEST ==="
           cat "$RUNNER_TEMP/manifest.txt"
           echo "=== FILES ==="
