@@ -60,7 +60,7 @@ jobs:
           test ! -L app/src/main/assets/runtime/debian-arm64.sha256
           echo "Android assets directory:"
           ls -ld app/src/main/assets app/src/main/assets/runtime
-          find app/src/main/assets/runtime -maxdepth 1 -type f -printf '%f %s bytes\\n'
+          ls -lh app/src/main/assets/runtime
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -78,8 +78,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "Merged asset files matching Debian runtime:"
-          find app/build/intermediates -type f \\( -name 'debian-arm64.tar.gz' -o -name 'debian-arm64.sha256' \\) -printf '%p %s bytes\\n' || true
-          MERGED_ROOTFS="$(find app/build/intermediates -type f -path '*/runtime/debian-arm64.tar.gz' -print -quit)"
+          find app/build/intermediates -type f -name 'debian-arm64.tar.gz' -print
+          find app/build/intermediates -type f -name 'debian-arm64.tar.gz' -print
           if [[ -z "$MERGED_ROOTFS" ]]; then
             echo "::error::Gradle mergeDebugAssets did not include runtime/debian-arm64.tar.gz"
             find app/build/intermediates -maxdepth 5 -type d -iname '*asset*' -print || true
