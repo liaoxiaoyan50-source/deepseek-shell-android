@@ -43,9 +43,6 @@ jobs:
       - name: Apply Debian rootfs streaming installer patch
         run: patch --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/runtime-rootfs-streaming.patch
 
-      - name: Apply generated runtime assets source-set patch
-        run: patch --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/runtime-assets-source-set.patch
-
       - name: Build PRoot and Debian runtime
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         run: |
@@ -54,13 +51,12 @@ jobs:
           "${GITHUB_WORKSPACE}/scripts/test-stage-runtime-assets.sh"
           "${GITHUB_WORKSPACE}/scripts/stage-runtime-assets.sh" \
             "app/src/main/assets/runtime" \
-            "app/generated-runtime-assets"
-          # Keep a single authoritative copy in the explicitly registered
-          # Gradle asset source set; the packaged path remains assets/runtime/...
-          rm -f app/src/main/assets/runtime/debian-arm64.tar.gz \
-                app/src/main/assets/runtime/debian-arm64.sha256
-          test -s app/generated-runtime-assets/runtime/debian-arm64.tar.gz
-          test -s app/generated-runtime-assets/runtime/debian-arm64.sha256
+            "app/src/main/assets"
+          # Gradle's default main assets source set must contain real files.
+          test -s app/src/main/assets/runtime/debian-arm64.tar.gz
+          test -s app/src/main/assets/runtime/debian-arm64.sha256
+          test ! -L app/src/main/assets/runtime/debian-arm64.tar.gz
+          test ! -L app/src/main/assets/runtime/debian-arm64.sha256
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -78,10 +74,10 @@ jobs:
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          ROOTFS="app/generated-runtime-assets/runtime/debian-arm64.tar.gz"
-          HASH_FILE="app/generated-runtime-assets/runtime/debian-arm64.sha256"
+          ROOTFS="app/src/main/assets/runtime/debian-arm64.tar.gz"
+          HASH_FILE="app/src/main/assets/runtime/debian-arm64.sha256"
           test -s "$APK" || { echo "::error::APK missing"; exit 1; }
-          test -s "$ROOTFS" || { echo "::error::Debian rootfs missing from generated assets"; exit 1; }
+          test -s "$ROOTFS" || { echo "::error::Debian rootfs missing from app assets"; exit 1; }
           test -s "$HASH_FILE" || { echo "::error::Rootfs SHA-256 file missing"; exit 1; }
           gzip -t "$ROOTFS" || { echo "::error::Debian rootfs gzip stream is corrupt"; exit 1; }
           python3 - "$APK" "$ROOTFS" "$HASH_FILE" <<'PY'
