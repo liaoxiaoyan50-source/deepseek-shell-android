@@ -1,0 +1,37 @@
+name: Source Audit Snapshot
+
+on:
+  push:
+    branches:
+      - audit/source-snapshot-20261204
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reassemble and validate source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
+          xz -t "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
+          mkdir -p "$RUNNER_TEMP/project"
+          tar -tJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" > "$RUNNER_TEMP/source-manifest.txt"
+          tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/project"
+          mkdir -p "$RUNNER_TEMP/audit-input/patches"
+          cp patches/*.patch "$RUNNER_TEMP/audit-input/patches/"
+          cp README.md "$RUNNER_TEMP/audit-input/"
+          cp "$RUNNER_TEMP/source-manifest.txt" "$RUNNER_TEMP/audit-input/"
+          cp "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" "$RUNNER_TEMP/audit-input/"
+          tar -czf "$RUNNER_TEMP/source-audit-snapshot.tar.gz" -C "$RUNNER_TEMP" project audit-input
+          sha256sum "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" "$RUNNER_TEMP/source-audit-snapshot.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-audit-snapshot
+          path: ${{ runner.temp }}/source-audit-snapshot.tar.gz
+          if-no-files-found: error
+          retention-days: 3
