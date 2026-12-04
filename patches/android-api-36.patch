@@ -1,6 +1,6 @@
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
-@@ -5,7 +5,7 @@
+@@ -6,7 +6,7 @@
  android {
      namespace = "io.github.deepseekshell"
 -    compileSdk = 35
