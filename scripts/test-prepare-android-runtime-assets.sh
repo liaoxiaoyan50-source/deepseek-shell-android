@@ -14,7 +14,7 @@ object RuntimeInstaller {
 }
 KOTLIN
 
-"$SCRIPT_DIR/prepare-android-runtime-assets.sh" "$WORK/RuntimeInstaller.kt" "$WORK/assets"
+bash "$SCRIPT_DIR/prepare-android-runtime-assets.sh" "$WORK/RuntimeInstaller.kt" "$WORK/assets"
 
 test -s "$WORK/assets/runtime/debian-arm64.tgz"
 test ! -e "$WORK/assets/runtime/debian-arm64.tar.gz"
