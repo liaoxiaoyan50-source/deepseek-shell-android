@@ -34,7 +34,7 @@ jobs:
             pin-proot-source.patch \
             allow-dsh-install-scripts.patch; do
             echo "Checking $patch_file"
-            patch --dry-run --batch --verbose --directory "$RUNNER_TEMP/project" -p1 < "$GITHUB_WORKSPACE/patches/$patch_file"
+            patch --dry-run --batch --fuzz=0 --verbose --directory "$RUNNER_TEMP/project" -p1 < "$GITHUB_WORKSPACE/patches/$patch_file"
           done
 
           echo "=== MANIFEST ==="
