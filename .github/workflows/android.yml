@@ -43,24 +43,27 @@ jobs:
       - name: Apply Debian rootfs streaming installer patch
         run: patch --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/runtime-rootfs-streaming.patch
 
+      - name: Apply Android runtime assets source-set patch
+        run: patch --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/runtime-assets-source-set.patch
+
       - name: Build PRoot and Debian runtime
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         run: |
           ./scripts/build-proot.sh
           ./scripts/build-runtime.sh
           "${GITHUB_WORKSPACE}/scripts/test-stage-runtime-assets.sh"
+          # Stage the generated payload into an explicit Android Gradle assets source set.
           "${GITHUB_WORKSPACE}/scripts/stage-runtime-assets.sh" \
             "app/src/main/assets/runtime" \
-            "app/src/main/assets"
-          # Gradle's default main assets source set must contain real files.
-          test -s app/src/main/assets/runtime/debian-arm64.tar.gz
-          test -s app/src/main/assets/runtime/debian-arm64.sha256
-          test ! -L app/src/main/assets/runtime
-          test ! -L app/src/main/assets/runtime/debian-arm64.tar.gz
-          test ! -L app/src/main/assets/runtime/debian-arm64.sha256
-          echo "Android assets directory:"
-          ls -ld app/src/main/assets app/src/main/assets/runtime
-          ls -lh app/src/main/assets/runtime
+            "app/generated-runtime-assets"
+          test -s app/generated-runtime-assets/runtime/debian-arm64.tar.gz
+          test -s app/generated-runtime-assets/runtime/debian-arm64.sha256
+          test ! -L app/generated-runtime-assets/runtime
+          test ! -L app/generated-runtime-assets/runtime/debian-arm64.tar.gz
+          test ! -L app/generated-runtime-assets/runtime/debian-arm64.sha256
+          echo "Generated Android assets directory:"
+          ls -ld app/generated-runtime-assets app/generated-runtime-assets/runtime
+          ls -lh app/generated-runtime-assets/runtime
 
       - uses: gradle/actions/setup-gradle@v4
         with:
@@ -99,7 +102,7 @@ jobs:
           EOF
           ./gradlew --no-daemon -I "$RUNNER_TEMP/inspect-android-assets.init.gradle" :app:tasks --all --console=plain
           echo "Staged Debian assets immediately before verification:"
-          find app/src/main/assets -maxdepth 5 -type f -print -exec ls -lh {} \;
+          find app/generated-runtime-assets -maxdepth 5 -type f -print -exec ls -lh {} \;
 
       - name: Verify Debian rootfs is present in merged Android assets
         working-directory: ${{ runner.temp }}/deepseek-shell-android
@@ -128,8 +131,8 @@ jobs:
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          ROOTFS="app/src/main/assets/runtime/debian-arm64.tar.gz"
-          HASH_FILE="app/src/main/assets/runtime/debian-arm64.sha256"
+          ROOTFS="app/generated-runtime-assets/runtime/debian-arm64.tar.gz"
+          HASH_FILE="app/generated-runtime-assets/runtime/debian-arm64.sha256"
           test -s "$APK" || { echo "::error::APK missing"; exit 1; }
           test -s "$ROOTFS" || { echo "::error::Debian rootfs missing from app assets"; exit 1; }
           test -s "$HASH_FILE" || { echo "::error::Rootfs SHA-256 file missing"; exit 1; }
