@@ -13,25 +13,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Reassemble and validate source archive
+      - name: Reassemble and inspect source
         shell: bash
         run: |
           set -euo pipefail
-          cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          xz -t "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
+          cat payload/source.tar.xz.part* > "$RUNNER_TEMP/source.tar.xz"
+          xz -t "$RUNNER_TEMP/source.tar.xz"
           mkdir -p "$RUNNER_TEMP/project"
-          tar -tJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" > "$RUNNER_TEMP/source-manifest.txt"
-          tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/project"
-          mkdir -p "$RUNNER_TEMP/audit-input/patches"
-          cp patches/*.patch "$RUNNER_TEMP/audit-input/patches/"
-          cp README.md "$RUNNER_TEMP/audit-input/"
-          cp "$RUNNER_TEMP/source-manifest.txt" "$RUNNER_TEMP/audit-input/"
-          cp "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" "$RUNNER_TEMP/audit-input/"
-          tar -czf "$RUNNER_TEMP/source-audit-snapshot.tar.gz" -C "$RUNNER_TEMP" project audit-input
-          sha256sum "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" "$RUNNER_TEMP/source-audit-snapshot.tar.gz"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: source-audit-snapshot
-          path: ${{ runner.temp }}/source-audit-snapshot.tar.gz
-          if-no-files-found: error
-          retention-days: 3
+          tar -tJf "$RUNNER_TEMP/source.tar.xz" > "$RUNNER_TEMP/manifest.txt"
+          tar -xJf "$RUNNER_TEMP/source.tar.xz" -C "$RUNNER_TEMP/project"
+          echo "SOURCE_ARCHIVE_SHA256=$(sha256sum "$RUNNER_TEMP/source.tar.xz" | awk '{print $1}')"
+          echo "=== MANIFEST ==="
+          cat "$RUNNER_TEMP/manifest.txt"
+          echo "=== FILES ==="
+          find "$RUNNER_TEMP/project" -type f -printf '%P %s bytes\n' | sort
+          echo "=== GRADLE AND MANIFEST FILES ==="
+          find "$RUNNER_TEMP/project" -type f \( -name 'settings.gradle*' -o -name 'build.gradle*' -o -name 'gradle.properties' -o -name 'libs.versions.toml' -o -name 'gradle-wrapper.properties' -o -name 'AndroidManifest.xml' \) -print | sort
+          while IFS= read -r f; do echo "===== $f ====="; sed -n '1,240p' "$f"; done < <(find "$RUNNER_TEMP/project" -type f \( -name 'settings.gradle*' -o -name 'build.gradle*' -o -name 'gradle.properties' -o -name 'libs.versions.toml' -o -name 'gradle-wrapper.properties' -o -name 'AndroidManifest.xml' \) -print | sort)
+          echo "=== RUNTIME / STARTUP CODE ==="
+          find "$RUNNER_TEMP/project" -type f \( -name '*.kt' -o -name '*.java' -o -name '*.sh' \) | grep -Ei '(Runtime|Proot|Shell|Dsh|MainActivity|Launcher|Installer|Startup|build-runtime|build-proot|install)' | sort | head -80
+          while IFS= read -r f; do echo "===== $f ====="; sed -n '1,260p' "$f"; done < <(find "$RUNNER_TEMP/project" -type f \( -name '*.kt' -o -name '*.java' -o -name '*.sh' \) | grep -Ei '(Runtime|Proot|Shell|Dsh|MainActivity|Launcher|Installer|Startup|build-runtime|build-proot|install)' | sort | head -30)
+          echo "=== NODE PACKAGE FILES ==="
+          find "$RUNNER_TEMP/project" -type f \( -name package.json -o -name package-lock.json -o -name pnpm-lock.yaml -o -name yarn.lock \) | sort | head -30
+          while IFS= read -r f; do echo "===== $f ====="; sed -n '1,160p' "$f"; done < <(find "$RUNNER_TEMP/project" -type f \( -name package.json -o -name package-lock.json -o -name pnpm-lock.yaml -o -name yarn.lock \) | sort | head -15)
