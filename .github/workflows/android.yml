@@ -92,7 +92,7 @@ jobs:
           bash "${GITHUB_WORKSPACE}/scripts/prepare-android-runtime-assets.sh" \
             "app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt" \
             "app/generated-runtime-assets"
-          test -s app/generated-runtime-assets/runtime/debian-arm64.tgz
+          test -s app/generated-runtime-assets/runtime/debian-arm64.tar.gzip
           test ! -e app/generated-runtime-assets/runtime/debian-arm64.tar.gz
           echo "Generated Android assets directory:"
           ls -ld app/generated-runtime-assets app/generated-runtime-assets/runtime
@@ -132,7 +132,7 @@ jobs:
                 if (assetDir.exists()) {
                   assetDir.eachFileRecurse { candidate ->
                     if (candidate.isFile() && candidate.name in [
-                      "debian-arm64.tgz", "debian-arm64.sha256"
+                      "debian-arm64.tar.gzip", "debian-arm64.sha256"
                     ]) {
                       println("DIAG_ASSET_SOURCE_FILE=" + candidate.canonicalPath
                         + ";SIZE=" + candidate.length())
@@ -165,7 +165,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "Merged asset files matching Debian runtime:"
-          find app/build/intermediates -type f \( -name 'debian-arm64.tgz' -o -name 'debian-arm64.sha256' \) -printf '%p %s bytes\\n' || true
+          find app/build/intermediates -type f \( -name 'debian-arm64.tar.gzip' -o -name 'debian-arm64.sha256' \) -printf '%p %s bytes\\n' || true
           echo "Compressed asset outputs matching Debian runtime:"
           find app/build/intermediates/compressed_assets -type f -path '*/runtime/debian-arm64.*' -printf '%p %s bytes\\n' || true
           echo "APK entries containing Debian runtime names:"
@@ -192,7 +192,7 @@ jobs:
         run: |
           set -euo pipefail
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          ROOTFS="app/generated-runtime-assets/runtime/debian-arm64.tgz"
+          ROOTFS="app/generated-runtime-assets/runtime/debian-arm64.tar.gzip"
           HASH_FILE="app/generated-runtime-assets/runtime/debian-arm64.sha256"
           test -s "$APK" || { echo "::error::APK missing"; exit 1; }
           test -s "$ROOTFS" || { echo "::error::Debian rootfs missing from app assets"; exit 1; }
@@ -220,7 +220,7 @@ jobs:
           if built_hash != expected:
               raise SystemExit(f"Build asset SHA-256 mismatch: {built_hash} != {expected}")
 
-          rootfs_entry = "assets/runtime/debian-arm64.tgz"
+          rootfs_entry = "assets/runtime/debian-arm64.tar.gzip"
           hash_entry = "assets/runtime/debian-arm64.sha256"
           with zipfile.ZipFile(apk_path, "r") as apk:
               names = set(apk.namelist())
