@@ -247,3 +247,21 @@ jobs:
               f"SHA-256 {embedded_rootfs_hash}"
           )
           PY
+
+      - name: Generate APK checksum
+        working-directory: ${{ runner.temp }}/deepseek-shell-android/app/build/outputs/apk/debug
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha256sum app-debug.apk | tee app-debug.apk.sha256
+
+      - name: Upload verified APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeepSeekShell-debug-apk-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/deepseek-shell-android/app/build/outputs/apk/debug/app-debug.apk
+            ${{ runner.temp }}/deepseek-shell-android/app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
