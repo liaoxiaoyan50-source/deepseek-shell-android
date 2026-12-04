@@ -6,7 +6,7 @@ on:
     branches: [ main ]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -224,20 +224,3 @@ jobs:
               f"SHA-256 {embedded_rootfs_hash}"
           )
           PY
-
-      - name: Publish APK to GitHub Release
-        if: ${{ vars.ENABLE_ANDROID_RELEASE == 'true' }}
-        working-directory: ${{ runner.temp }}/deepseek-shell-android
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          APK_PATH="$PWD/app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK_PATH"
-          TAG="android-build-${GITHUB_RUN_ID}"
-          gh release create "$TAG" "$APK_PATH" \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Android debug APK (${GITHUB_RUN_NUMBER})" \
-            --notes "Automated debug APK built from commit ${GITHUB_SHA}." \
-            --prerelease \
-            --target "$GITHUB_SHA"
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url,assets
