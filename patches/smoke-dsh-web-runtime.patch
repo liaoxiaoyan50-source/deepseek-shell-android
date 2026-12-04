@@ -14,5 +14,8 @@
 +        sleep 1; \
 +      done; \
 +      [ "$ready" = "1" ] || exit 1; \
-+      grep -q 'dsh web:' /tmp/dsh-smoke.log \
+      if ! grep -q 'dsh web:' /tmp/dsh-smoke.log; then exit 1; fi \
+      kill "$dsh_pid" 2>/dev/null || true; \
+      wait "$dsh_pid" 2>/dev/null || true; \
+      rm -rf /tmp/dsh-smoke-home /tmp/dsh-smoke.log \
 +    ) \
