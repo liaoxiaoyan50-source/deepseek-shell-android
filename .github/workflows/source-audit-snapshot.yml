@@ -33,6 +33,10 @@ jobs:
           echo "=== RUNTIME / STARTUP CODE ==="
           find "$RUNNER_TEMP/project" -type f \( -name '*.kt' -o -name '*.java' -o -name '*.sh' \) | grep -Ei '(Runtime|Proot|Shell|Dsh|MainActivity|Launcher|Installer|Startup|build-runtime|build-proot|install)' | sort | head -80
           while IFS= read -r f; do echo "===== $f ====="; sed -n '1,260p' "$f"; done < <(find "$RUNNER_TEMP/project" -type f \( -name '*.kt' -o -name '*.java' -o -name '*.sh' \) | grep -Ei '(Runtime|Proot|Shell|Dsh|MainActivity|Launcher|Installer|Startup|build-runtime|build-proot|install)' | sort | head -30)
+          echo "=== DOCKER / NETWORK / ARCHITECTURE CONFIG ==="
+          for f in "$RUNNER_TEMP/project/runtime/docker/Dockerfile" "$RUNNER_TEMP/project/app/src/main/res/xml/network_security_config.xml" "$RUNNER_TEMP/project/docs/ARCHITECTURE.md" "$RUNNER_TEMP/project/THIRD_PARTY_NOTICES.md"; do
+            if [[ -f "$f" ]]; then echo "===== $f ====="; sed -n '1,300p' "$f"; fi
+          done
           echo "=== NODE PACKAGE FILES ==="
           find "$RUNNER_TEMP/project" -type f \( -name package.json -o -name package-lock.json -o -name pnpm-lock.yaml -o -name yarn.lock \) | sort | head -30
           while IFS= read -r f; do echo "===== $f ====="; sed -n '1,160p' "$f"; done < <(find "$RUNNER_TEMP/project" -type f \( -name package.json -o -name package-lock.json -o -name pnpm-lock.yaml -o -name yarn.lock \) | sort | head -15)
