@@ -1,0 +1,18 @@
+--- a/runtime/docker/Dockerfile
++++ b/runtime/docker/Dockerfile
+@@ -20,0 +21,15 @@
++    && mkdir -p /tmp/dsh-smoke-home \
++    && ( \
++      DSH_HOME=/tmp/dsh-smoke-home /usr/bin/dsh --profile web --no-open --host 127.0.0.1 --port 3080 >/tmp/dsh-smoke.log 2>&1 & \
++      dsh_pid=$!; \
++      trap 'kill "$dsh_pid" 2>/dev/null || true' EXIT; \
++      ready=0; \
++      for attempt in $(seq 1 60); do \
++        if ! kill -0 "$dsh_pid" 2>/dev/null; then exit 1; fi; \
++        status="$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3080/ || true)"; \
++        if [ "$status" = "200" ] || [ "$status" = "401" ]; then ready=1; break; fi; \
++        sleep 1; \
++      done; \
++      [ "$ready" = "1" ] || exit 1; \
++      grep -q 'dsh web:' /tmp/dsh-smoke.log \
++    ) \
