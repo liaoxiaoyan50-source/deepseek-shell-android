@@ -72,6 +72,35 @@ jobs:
           gradle wrapper --gradle-version 8.13 --distribution-type bin
           ./gradlew --no-daemon :core:test :app:assembleDebug
 
+      - name: Diagnose Android Gradle asset source sets
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/inspect-android-assets.init.gradle" <<'EOF'
+          gradle.projectsEvaluated {
+            def appProject = gradle.rootProject.findProject(":app")
+            if (appProject == null) {
+              throw new GradleException("Diagnostic: Gradle project :app was not found")
+            }
+            def androidExtension = appProject.extensions.findByName("android")
+            if (androidExtension == null) {
+              throw new GradleException("Diagnostic: Android extension was not found on :app")
+            }
+            println("DIAG_APP_PROJECT_DIR=" + appProject.projectDir.canonicalPath)
+            androidExtension.sourceSets.each { sourceSet ->
+              sourceSet.assets.srcDirs.each { assetDir ->
+                println("DIAG_ASSET_SOURCE_SET=" + sourceSet.name
+                  + ";DIR=" + assetDir.canonicalPath
+                  + ";EXISTS=" + assetDir.exists())
+              }
+            }
+          }
+          EOF
+          ./gradlew --no-daemon -I "$RUNNER_TEMP/inspect-android-assets.init.gradle" :app:tasks --all --console=plain
+          echo "Staged Debian assets immediately before verification:"
+          find app/src/main/assets -maxdepth 5 -type f -print -exec ls -lh {} \;
+
       - name: Verify Debian rootfs is present in merged Android assets
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         shell: bash
@@ -79,13 +108,19 @@ jobs:
           set -euo pipefail
           echo "Merged asset files matching Debian runtime:"
           find app/build/intermediates -type f -name 'debian-arm64.tar.gz' -print
-          find app/build/intermediates -type f -name 'debian-arm64.tar.gz' -print
-          if [[ -z "$MERGED_ROOTFS" ]]; then
+          MERGED_ROOTFS="$(find app/build/intermediates -type f -path '*/runtime/debian-arm64.tar.gz' -print -quit)"
+          if [[ -z "${MERGED_ROOTFS}" ]]; then
             echo "::error::Gradle mergeDebugAssets did not include runtime/debian-arm64.tar.gz"
-            find app/build/intermediates -maxdepth 5 -type d -iname '*asset*' -print || true
+            echo "Asset-related intermediate directories:"
+            find app/build/intermediates -maxdepth 7 -type d -iname '*asset*' -print || true
+            echo "Source-set mapping / metadata files:"
+            find app/build/intermediates -type f \( -iname '*source*set*' -o -name '*.json' \) -print | head -100 || true
+            echo "Existing merged asset files:"
+            find app/build/intermediates -type f -path '*/merged_assets/*' -print | head -200 || true
             exit 1
           fi
           test -s "$MERGED_ROOTFS"
+          echo "Merged Debian rootfs: $MERGED_ROOTFS ($(stat -c '%s' "$MERGED_ROOTFS") bytes)"
 
       - name: Verify Debian rootfs is packaged inside APK
         working-directory: ${{ runner.temp }}/deepseek-shell-android
