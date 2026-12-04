@@ -59,6 +59,22 @@ jobs:
           test -s app/generated-runtime-assets/runtime/debian-arm64.tar.gz
           test -s app/generated-runtime-assets/runtime/debian-arm64.sha256
           test ! -L app/generated-runtime-assets/runtime
+          # The generated source set is the sole owner of these two large files.
+          # Remove the staged originals from the default main assets source set
+          # to prevent AGP's mergeDebugAssets duplicate-resource failure.
+          if [[ -L app/src/main/assets/runtime ]]; then
+            rm -- app/src/main/assets/runtime
+          else
+            rm -f -- \
+              app/src/main/assets/runtime/debian-arm64.tar.gz \
+              app/src/main/assets/runtime/debian-arm64.sha256
+          fi
+          test ! -e app/src/main/assets/runtime/debian-arm64.tar.gz
+          test ! -e app/src/main/assets/runtime/debian-arm64.sha256
+          test -s app/generated-runtime-assets/runtime/debian-arm64.tar.gz
+          test -s app/generated-runtime-assets/runtime/debian-arm64.sha256
+          asset_count="$(find app/src/main/assets app/generated-runtime-assets -type f \\( -name debian-arm64.tar.gz -o -name debian-arm64.sha256 \\) | wc -l)"
+          test "$asset_count" -eq 2
           test ! -L app/generated-runtime-assets/runtime/debian-arm64.tar.gz
           test ! -L app/generated-runtime-assets/runtime/debian-arm64.sha256
           echo "Generated Android assets directory:"
