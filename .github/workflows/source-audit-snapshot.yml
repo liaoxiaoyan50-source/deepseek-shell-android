@@ -32,7 +32,8 @@ jobs:
             runtime-rootfs-streaming.patch \
             runtime-assets-source-set.patch \
             pin-proot-source.patch \
-            allow-dsh-install-scripts.patch; do
+            allow-dsh-install-scripts.patch \
+            smoke-dsh-web-runtime.patch; do
             echo "Checking $patch_file"
             patch --dry-run --batch --fuzz=0 --verbose --directory "$RUNNER_TEMP/project" -p1 < "$GITHUB_WORKSPACE/patches/$patch_file"
           done
