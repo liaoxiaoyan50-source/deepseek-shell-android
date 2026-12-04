@@ -53,6 +53,9 @@ jobs:
       - name: Allow required DSH dependency install scripts
         run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/allow-dsh-install-scripts.patch
 
+      - name: Apply DSH Web runtime smoke test
+        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/smoke-dsh-web-runtime.patch
+
       - name: Build PRoot and Debian runtime
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         run: |
