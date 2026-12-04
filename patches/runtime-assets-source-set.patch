@@ -1,7 +1,6 @@
 --- a/app/build.gradle.kts
 +++ b/app/build.gradle.kts
-@@ -7,1 +7,6 @@
-     namespace = "io.github.deepseekshell"
+@@ -7,0 +8,5 @@
 +    sourceSets {
 +        getByName("main") {
 +            assets.setSrcDirs(listOf("src/main/assets", "generated-runtime-assets"))
