@@ -73,7 +73,7 @@ jobs:
           test ! -e app/src/main/assets/runtime/debian-arm64.sha256
           test -s app/generated-runtime-assets/runtime/debian-arm64.tar.gz
           test -s app/generated-runtime-assets/runtime/debian-arm64.sha256
-          asset_count="$(find app/src/main/assets app/generated-runtime-assets -type f \\( -name debian-arm64.tar.gz -o -name debian-arm64.sha256 \\) | wc -l)"
+          asset_count="$(find app/src/main/assets app/generated-runtime-assets -type f \( -name debian-arm64.tar.gz -o -name debian-arm64.sha256 \) | wc -l)"
           test "$asset_count" -eq 2
           test ! -L app/generated-runtime-assets/runtime/debian-arm64.tar.gz
           test ! -L app/generated-runtime-assets/runtime/debian-arm64.sha256
