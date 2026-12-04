@@ -36,8 +36,8 @@ Path(sys.argv[2]).write_text(source.replace(needle, "debian-arm64.tar.gzip"), en
 PY
 
 # Android's AssetManager treats a trailing .gz as a compression marker and
-# exposes the asset without that suffix. .tgz preserves the exact APK name while
-# retaining the same gzip-compressed bytes for GzipCompressorInputStream.
+# exposes the asset without that suffix. .tar.gzip does not end in .gz, so
+# the APK entry name remains stable while its bytes stay gzip-compressed.
 mv -- "$GZIP_ASSET" "$ANDROID_ASSET"
 mv -- "$KOTLIN_TMP" "$KOTLIN_FILE"
 trap - EXIT
