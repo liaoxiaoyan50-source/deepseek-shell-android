@@ -1,0 +1,5 @@
+--- a/runtime/docker/Dockerfile
++++ b/runtime/docker/Dockerfile
+@@ -18,1 +18,1 @@
+-    && npm install --global --omit=dev "@deepseek-ai/dsh@${DSH_VERSION}" \
++    && npm install --global --omit=dev --allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs --strict-allow-scripts "@deepseek-ai/dsh@${DSH_VERSION}" \
