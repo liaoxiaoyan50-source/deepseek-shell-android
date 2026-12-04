@@ -6,7 +6,7 @@ on:
     branches: [ main ]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -255,13 +255,21 @@ jobs:
           set -euo pipefail
           sha256sum app-debug.apk | tee app-debug.apk.sha256
 
-      - name: Upload verified APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: DeepSeekShell-debug-apk-${{ github.run_number }}
-          path: |
-            ${{ runner.temp }}/deepseek-shell-android/app/build/outputs/apk/debug/app-debug.apk
-            ${{ runner.temp }}/deepseek-shell-android/app/build/outputs/apk/debug/app-debug.apk.sha256
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
+      - name: Upload verified APK to a private draft release
+        working-directory: ${{ runner.temp }}/deepseek-shell-android/app/build/outputs/apk/debug
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="qa-build-${GITHUB_RUN_NUMBER}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" app-debug.apk app-debug.apk.sha256 \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" app-debug.apk app-debug.apk.sha256 \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "QA build #${GITHUB_RUN_NUMBER} (DRAFT - NOT PUBLISHED)" \
+              --notes "Automated QA build only. This draft release is intentionally unpublished. Do not distribute until real-device installation, first-run Debian extraction, PRoot startup, and DSH service checks pass." \
+              --draft --target "$GITHUB_SHA"
+          fi
