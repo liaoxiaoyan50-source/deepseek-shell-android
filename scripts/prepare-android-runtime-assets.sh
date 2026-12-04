@@ -10,7 +10,7 @@ KOTLIN_FILE="$1"
 ASSETS_ROOT="$2"
 RUNTIME_DIR="$ASSETS_ROOT/runtime"
 GZIP_ASSET="$RUNTIME_DIR/debian-arm64.tar.gz"
-ANDROID_ASSET="$RUNTIME_DIR/debian-arm64.tgz"
+ANDROID_ASSET="$RUNTIME_DIR/debian-arm64.tar.gzip"
 HASH_ASSET="$RUNTIME_DIR/debian-arm64.sha256"
 
 [[ -s "$KOTLIN_FILE" ]] || { echo "RuntimeInstaller source missing: $KOTLIN_FILE" >&2; exit 1; }
@@ -32,12 +32,12 @@ if count != 1:
     raise SystemExit(
         f"Expected exactly one RuntimeInstaller asset reference to {needle!r}; found {count}"
     )
-Path(sys.argv[2]).write_text(source.replace(needle, "debian-arm64.tgz"), encoding="utf-8")
+Path(sys.argv[2]).write_text(source.replace(needle, "debian-arm64.tar.gzip"), encoding="utf-8")
 PY
 
 # Android's AssetManager treats a trailing .gz as a compression marker and
-# exposes the asset without that suffix. .tgz preserves the exact APK name while
-# retaining the same gzip-compressed bytes for GzipCompressorInputStream.
+# exposes the asset without that suffix. .tar.gzip does not end in .gz, so
+# the APK entry name remains stable while its bytes stay gzip-compressed.
 mv -- "$GZIP_ASSET" "$ANDROID_ASSET"
 mv -- "$KOTLIN_TMP" "$KOTLIN_FILE"
 trap - EXIT
