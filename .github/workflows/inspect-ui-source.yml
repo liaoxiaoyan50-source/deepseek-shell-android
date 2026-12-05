@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for file in runtime/docker/Dockerfile scripts/build-runtime.sh app/src/main/java/io/github/deepseekshell/runtime/ChrootProcessLauncher.kt app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt; do
+          for file in runtime/docker/Dockerfile scripts/build-runtime.sh app/src/main/java/io/github/deepseekshell/core/ContainerCommandBuilder.kt app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt app/src/main/java/io/github/deepseekshell/runtime/ChrootProcessLauncher.kt app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt; do
             if [[ -f "$file" ]]; then
               echo "===== INSPECT: $file ====="
               sed -n '1,700p' "$file"
