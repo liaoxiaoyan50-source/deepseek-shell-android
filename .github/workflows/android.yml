@@ -98,6 +98,15 @@ jobs:
           python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" "$ACTIVITY"
           echo "Verified native console and Harness WebView are mutually exclusive screens."
 
+      - name: Add one-tap DSH startup log export
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTIVITY="app/src/main/java/io/github/deepseekshell/MainActivity.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-diagnostics-export.py" "$ACTIVITY"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-diagnostics-export.py" "$ACTIVITY"
+
       - name: Stream and optimize Android Debian rootfs installation
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         shell: bash
@@ -119,6 +128,15 @@ jobs:
           python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-startup-diagnostics.py" "$SERVICE" || true
           python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-startup-diagnostics.py" "$SERVICE"
           python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-startup-diagnostics.py" "$SERVICE"
+
+      - name: Increase Debian rootfs gzip compression
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_SCRIPT="scripts/build-runtime.sh"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-compression.py" "$BUILD_SCRIPT"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-compression.py" "$BUILD_SCRIPT"
 
       - name: Build PRoot and Debian runtime
         working-directory: ${{ runner.temp }}/deepseek-shell-android
@@ -149,16 +167,25 @@ jobs:
             wait "$dsh_pid" 2>/dev/null || true
             rm -rf /tmp/dsh-post-purge-home /tmp/dsh-post-purge.log
           '
-          echo "=== Debian ARM64 runtime filesystem size audit ==="
+          echo "=== Debian ARM64 runtime filesystem and Node module audit ==="
           docker run --rm --platform linux/arm64 --entrypoint /bin/sh deepseek-shell-debian-arm64:bookworm -c '
+            set -eu
+            npm_root="$(npm root -g)"
+            echo "NPM_GLOBAL_ROOT=$npm_root"
             echo "-- top-level directories (MiB) --"
             du -x -m -d1 / 2>/dev/null | sort -nr | head -20
-            echo "-- /usr breakdown (MiB) --"
-            du -x -m -d1 /usr 2>/dev/null | sort -nr | head -20
-            echo "-- Node global modules (MiB) --"
-            du -x -m -d3 /usr/local/lib/node_modules 2>/dev/null | sort -nr | head -25 || true
-            echo "-- largest installed Debian packages (KiB) --"
-            dpkg-query -W -f='${Installed-Size}\t${binary:Package}\n' 2>/dev/null | sort -nr | head -30
+            echo "-- /usr and /usr/lib breakdown (MiB) --"
+            du -x -m -d2 /usr 2>/dev/null | sort -nr | head -45
+            echo "-- global npm modules by package (MiB) --"
+            du -x -m -d3 "$npm_root" 2>/dev/null | sort -nr | head -70
+            echo "-- largest individual global npm files (MiB) --"
+            find "$npm_root" -type f -printf "%s %p\\n" 2>/dev/null | sort -nr | head -40 | awk "{printf \"%.1f MiB %s\\n\", \$1/1048576, \$2}"
+            echo "-- installed Debian package sizes (KiB) --"
+            dpkg-query -W -f="${Package} ${Installed-Size}\\n" 2>/dev/null | sort -k2,2nr | head -30
+            echo "-- DSH entry point --"
+            dsh_bin="$(command -v dsh)"
+            echo "DSH_BIN=$dsh_bin"
+            readlink -f "$dsh_bin"
           '
           "${GITHUB_WORKSPACE}/scripts/test-stage-runtime-assets.sh"
           # Stage the generated payload into an explicit Android Gradle assets source set.
