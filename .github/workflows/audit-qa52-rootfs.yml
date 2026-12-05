@@ -1,0 +1,54 @@
+name: Audit QA build 52 Debian rootfs contents
+
+on:
+  push:
+    branches:
+      - diagnostics/ui-source-inspect
+
+permissions:
+  contents: read
+
+jobs:
+  audit-rootfs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download private QA APK and extract rootfs archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release download qa-build-52 --repo "$GITHUB_REPOSITORY" --pattern app-debug.apk --dir "$RUNNER_TEMP"
+          apk="$RUNNER_TEMP/app-debug.apk"
+          rootfs_archive="$RUNNER_TEMP/debian-arm64.tar.gz"
+          rootfs_dir="$RUNNER_TEMP/rootfs"
+          unzip -p "$apk" assets/runtime/debian-arm64.tar.gzip > "$rootfs_archive"
+          gzip -t "$rootfs_archive"
+          mkdir -p "$rootfs_dir"
+          tar -xzf "$rootfs_archive" -C "$rootfs_dir"
+
+      - name: Measure rootfs directories, Node modules and package sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/rootfs"
+          echo "=== Top-level rootfs directories (MiB) ==="
+          du -x -m -d1 "$root" | sort -nr | head -25
+          echo "=== /usr directories (MiB) ==="
+          du -x -m -d2 "$root/usr" | sort -nr | head -50
+          echo "=== Node module roots ==="
+          find "$root/usr" "$root/opt" -type d -name node_modules -prune -print 2>/dev/null | while IFS= read -r dir; do
+            echo "===== $dir ====="
+            du -x -m -d3 "$dir" | sort -nr | head -40
+          done
+          echo "=== Largest individual files (MiB) ==="
+          find "$root/usr" "$root/opt" -type f -printf '%s\t%p\n' 2>/dev/null | sort -nr | head -50 | awk -F '\t' '{printf "%.1f MiB\t%s\n", $1/1048576, $2}'
+          echo "=== Largest Debian packages by Installed-Size (KiB) ==="
+          dpkg-query --admindir="$root/var/lib/dpkg" --show --showformat='${Installed-Size} ${Package}\n' 2>/dev/null | sort -nr | head -50
+          echo "=== DSH package manifest and resolved global root candidates ==="
+          find "$root/usr" -type f \( -path '*/@deepseek-ai/dsh/package.json' -o -path '*/node_modules/@deepseek-ai/dsh/package.json' \) -print 2>/dev/null | while IFS= read -r file; do
+            echo "===== $file ====="
+            sed -n '1,260p' "$file"
+          done
