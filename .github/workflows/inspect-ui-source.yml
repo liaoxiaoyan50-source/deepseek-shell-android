@@ -36,6 +36,20 @@ jobs:
             echo "EXPECTED RED: original Activity does not implement mutually exclusive screens"
           fi
 
+      - name: Inspect runtime image definition and launch paths
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in runtime/docker/Dockerfile scripts/build-runtime.sh app/src/main/java/io/github/deepseekshell/runtime/ChrootProcessLauncher.kt app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt; do
+            if [[ -f "$file" ]]; then
+              echo "===== INSPECT: $file ====="
+              sed -n '1,700p' "$file"
+            else
+              echo "MISSING: $file"
+            fi
+          done
+
       - name: Print actual Activity, WebView, layout and manifest source
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         shell: bash
