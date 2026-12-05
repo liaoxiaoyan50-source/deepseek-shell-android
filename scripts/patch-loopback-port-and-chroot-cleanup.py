@@ -100,9 +100,11 @@ launcher = replace_once(
 )
 launcher_old = "            dshHome = dshHome.absolutePath," + chr(10) + "        )"
 launcher_new = (
-    "            dshHome = dshHome.absolutePath," + chr(10)
-    "            webPort = LoopbackPortAllocator.allocate()," + chr(10)
-    "        )"
+    "            dshHome = dshHome.absolutePath,"
+    + chr(10)
+    + "            webPort = LoopbackPortAllocator.allocate(),"
+    + chr(10)
+    + "        )"
 )
 launcher_matches = launcher.count(launcher_old)
 if launcher_matches != 2:
