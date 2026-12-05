@@ -78,6 +78,16 @@ jobs:
       - name: Apply DSH Web runtime smoke test
         run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/smoke-dsh-web-runtime.patch
 
+      - name: Switch Android host between native console and Harness WebView
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTIVITY="app/src/main/java/io/github/deepseekshell/MainActivity.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-single-screen-ui.py" "$ACTIVITY"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" "$ACTIVITY"
+          echo "Verified native console and Harness WebView are mutually exclusive screens."
+
       - name: Build PRoot and Debian runtime
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         run: |
