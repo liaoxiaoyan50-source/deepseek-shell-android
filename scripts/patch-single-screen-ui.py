@@ -20,14 +20,15 @@ def replace_once(old: str, new: str, label: str) -> None:
 
 def replace_method(start: str, end: str, replacement: str, label: str) -> None:
     global source
-    if source.count(start) != 1:
-        raise SystemExit(f"{label}: expected one method start, found {source.count(start)}")
-    begin = source.index(start)
-    finish = source.find(end, begin + len(start))
+    start_marker = "    " + start
+    end_marker = "    " + end
+    if source.count(start_marker) != 1:
+        raise SystemExit(f"{label}: expected one method start, found {source.count(start_marker)}")
+    begin = source.index(start_marker)
+    finish = source.find(end_marker, begin + len(start_marker))
     if finish < 0:
         raise SystemExit(f"{label}: next method boundary not found: {end}")
-    source = source[:begin] + replacement.rstrip() + "\n\n    " + source[finish:]
-
+    source = source[:begin] + replacement.rstrip() + "\n\n" + source[finish:]
 
 replace_once(
     "import android.widget.Button\n",
