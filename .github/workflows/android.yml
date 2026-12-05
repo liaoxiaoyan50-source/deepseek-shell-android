@@ -78,6 +78,16 @@ jobs:
       - name: Apply DSH Web runtime smoke test
         run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/smoke-dsh-web-runtime.patch
 
+      - name: Remove build-only tools from the final Debian runtime
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          DOCKERFILE="runtime/docker/Dockerfile"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-image-slimming.py" "$DOCKERFILE" || true
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-image-slimming.py" "$DOCKERFILE"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-image-slimming.py" "$DOCKERFILE"
+
       - name: Switch Android host between native console and Harness WebView
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         shell: bash
@@ -88,12 +98,43 @@ jobs:
           python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" "$ACTIVITY"
           echo "Verified native console and Harness WebView are mutually exclusive screens."
 
+      - name: Stream and optimize Android Debian rootfs installation
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          INSTALLER="app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" "$INSTALLER" || true
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-installer-streaming.py" "$INSTALLER"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" "$INSTALLER"
+
+      - name: Capture safe DSH startup failure diagnostics
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          SERVICE="app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-startup-diagnostics.py" "$SERVICE" || true
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-startup-diagnostics.py" "$SERVICE"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-startup-diagnostics.py" "$SERVICE"
+
       - name: Build PRoot and Debian runtime
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         run: |
           ./scripts/build-proot.sh
           python3 "${GITHUB_WORKSPACE}/scripts/verify-proot-elf.py" app/src/main/jniLibs/arm64-v8a
           ./scripts/build-runtime.sh
+          echo "=== Debian ARM64 runtime filesystem size audit ==="
+          docker run --rm --platform linux/arm64 --entrypoint /bin/sh deepseek-shell-debian-arm64:bookworm -c '
+            echo "-- top-level directories (MiB) --"
+            du -x -m -d1 / 2>/dev/null | sort -nr | head -20
+            echo "-- /usr breakdown (MiB) --"
+            du -x -m -d1 /usr 2>/dev/null | sort -nr | head -20
+            echo "-- Node global modules (MiB) --"
+            du -x -m -d3 /usr/local/lib/node_modules 2>/dev/null | sort -nr | head -25 || true
+            echo "-- largest installed Debian packages (KiB) --"
+            dpkg-query -W -f='\${Installed-Size}\t\${binary:Package}\n' 2>/dev/null | sort -nr | head -30
+          '
           "${GITHUB_WORKSPACE}/scripts/test-stage-runtime-assets.sh"
           # Stage the generated payload into an explicit Android Gradle assets source set.
           "${GITHUB_WORKSPACE}/scripts/stage-runtime-assets.sh" \
