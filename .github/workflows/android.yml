@@ -126,6 +126,29 @@ jobs:
           ./scripts/build-proot.sh
           python3 "${GITHUB_WORKSPACE}/scripts/verify-proot-elf.py" app/src/main/jniLibs/arm64-v8a
           ./scripts/build-runtime.sh
+          echo "=== DSH Web smoke test after build-toolchain purge ==="
+          docker run --rm --platform linux/arm64 --entrypoint /bin/sh deepseek-shell-debian-arm64:bookworm -c '
+            set -eu
+            dsh --help >/dev/null
+            mkdir -p /tmp/dsh-post-purge-home
+            DSH_HOME=/tmp/dsh-post-purge-home /usr/bin/dsh --profile web --no-open --host 127.0.0.1 --port 3080 >/tmp/dsh-post-purge.log 2>&1 &
+            dsh_pid=$!
+            trap "kill \"$dsh_pid\" 2>/dev/null || true" EXIT
+            ready=0
+            for attempt in $(seq 1 60); do
+              if ! kill -0 "$dsh_pid" 2>/dev/null; then cat /tmp/dsh-post-purge.log; exit 1; fi
+              status="$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:3080/ || true)"
+              if [ "$status" = "200" ] || [ "$status" = "401" ]; then ready=1; break; fi
+              sleep 1
+            done
+            if [ "$ready" != "1" ] || ! grep -q "dsh web:" /tmp/dsh-post-purge.log; then
+              cat /tmp/dsh-post-purge.log
+              exit 1
+            fi
+            kill "$dsh_pid" 2>/dev/null || true
+            wait "$dsh_pid" 2>/dev/null || true
+            rm -rf /tmp/dsh-post-purge-home /tmp/dsh-post-purge.log
+          '
           echo "=== Debian ARM64 runtime filesystem size audit ==="
           docker run --rm --platform linux/arm64 --entrypoint /bin/sh deepseek-shell-debian-arm64:bookworm -c '
             echo "-- top-level directories (MiB) --"
