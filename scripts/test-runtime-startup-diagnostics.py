@@ -15,7 +15,7 @@ checks = [
     ("redacts secret-like key/value output", "access[_-]?token" in source and "api[_-]?key" in source and "已脱敏" in source),
     ("reports the child process exit code", "child.exitValue()" in source and "exit=" in source),
     ("adds recent output to startup failures", "最近输出：" in source and "outputTail.summary()" in source),
-    ("does not expose the raw DSH startup URL", "Intentionally do not log DSH's startup URL" in source),
+    ("does not expose the raw DSH startup URL", "never store or display it" in source),
 ]
 failed = False
 for label, passed in checks:
