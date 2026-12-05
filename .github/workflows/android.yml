@@ -84,7 +84,6 @@ jobs:
         run: |
           set -euo pipefail
           ACTIVITY="app/src/main/java/io/github/deepseekshell/MainActivity.kt"
-          python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" "$ACTIVITY" || true
           python3 "${GITHUB_WORKSPACE}/scripts/patch-single-screen-ui.py" "$ACTIVITY"
           python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" "$ACTIVITY"
           echo "Verified native console and Harness WebView are mutually exclusive screens."
