@@ -60,6 +60,55 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "=== ContainerPaths and ContainerCommandBuilder ==="
+          find core/src -type f -name '*.kt' | grep -E 'Container(CommandBuilder|Paths).*\.kt          find app/src/main -type f \( -name '*.kt' -o -name '*.java' -o -path '*/res/layout/*.xml' -o -path '*/res/menu/*.xml' -o -path '*/res/navigation/*.xml' -o -name 'AndroidManifest.xml' \) -print | sort
+          echo "=== Kotlin / Java source ==="
+          while IFS= read -r file; do
+            echo "===== SOURCE: $file ====="
+            sed -n '1,800p' "$file"
+          done < <(find app/src/main -type f \( -name '*.kt' -o -name '*.java' \) | sort)
+          echo "=== Android layout / navigation resources ==="
+          while IFS= read -r file; do
+            echo "===== RESOURCE: $file ====="
+            sed -n '1,500p' "$file"
+          done < <(find app/src/main/res -type f \( -path '*/layout/*.xml' -o -path '*/menu/*.xml' -o -path '*/navigation/*.xml' \) | sort)
+          echo "=== Android manifest ==="
+          sed -n '1,300p' app/src/main/AndroidManifest.xml
+ | sort)
+          for file in runtime/docker/Dockerfile scripts/build-runtime.sh app/src/main/java/io/github/deepseekshell/core/ContainerCommandBuilder.kt app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt app/src/main/java/io/github/deepseekshell/runtime/ChrootProcessLauncher.kt app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt; do
+            if [[ -f "$file" ]]; then
+              echo "===== INSPECT: $file ====="
+              sed -n '1,700p' "$file"
+            else
+              echo "MISSING: $file"
+            fi
+          done
+
+      - name: Print actual Activity, WebView, layout and manifest source
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Android source inventory ==="
+          find app/src/main -type f \( -name '*.kt' -o -name '*.java' -o -path '*/res/layout/*.xml' -o -path '*/res/menu/*.xml' -o -path '*/res/navigation/*.xml' -o -name 'AndroidManifest.xml' \) -print | sort
+          echo "=== Kotlin / Java source ==="
+          while IFS= read -r file; do
+            echo "===== SOURCE: $file ====="
+            sed -n '1,800p' "$file"
+          done < <(find app/src/main -type f \( -name '*.kt' -o -name '*.java' \) | sort)
+          echo "=== Android layout / navigation resources ==="
+          while IFS= read -r file; do
+            echo "===== RESOURCE: $file ====="
+            sed -n '1,500p' "$file"
+          done < <(find app/src/main/res -type f \( -path '*/layout/*.xml' -o -path '*/menu/*.xml' -o -path '*/navigation/*.xml' \) | sort)
+          echo "=== Android manifest ==="
+          sed -n '1,300p' app/src/main/AndroidManifest.xml
+ | while IFS= read -r file; do
+            echo "===== CORE SOURCE: $file ====="
+            sed -n '1,500p' "$file"
+          done
+          echo "=== DSH home mapping in runtime sources ==="
+          grep -RIn --include='*.kt' -E 'dshHome|DSH_HOME|root/.dsh|filesDir' app/src/main/java core/src/main/kotlin | head -100 || true
           echo "=== Android source inventory ==="
           find app/src/main -type f \( -name '*.kt' -o -name '*.java' -o -path '*/res/layout/*.xml' -o -path '*/res/menu/*.xml' -o -path '*/res/navigation/*.xml' -o -name 'AndroidManifest.xml' \) -print | sort
           echo "=== Kotlin / Java source ==="
