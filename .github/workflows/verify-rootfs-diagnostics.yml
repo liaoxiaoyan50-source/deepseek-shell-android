@@ -41,9 +41,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt; then
-            echo "::error::streaming installer test unexpectedly passed before patch"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-hardlinks.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt; then
+            echo "::error::hard-link optimization test unexpectedly passed before patch"
             exit 1
+          else
+            echo "EXPECTED RED: tar hard links are still copied on the original source"
           fi
           if python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-startup-diagnostics.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt; then
             echo "::error::startup diagnostics test unexpectedly passed before patch"
@@ -62,6 +65,7 @@ jobs:
           set -euo pipefail
           python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-installer-streaming.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt
           python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-hardlinks.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt
 
       - name: Apply redacted process diagnostics and validate
         working-directory: ${{ runner.temp }}/deepseek-shell-android
