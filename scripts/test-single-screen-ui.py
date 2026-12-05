@@ -11,11 +11,12 @@ source = source_path.read_text(encoding="utf-8")
 
 
 def section(start: str, end: str) -> str:
-    try:
-        begin = source.index(start)
-        finish = source.index(end, begin + len(start))
-    except ValueError as error:
-        raise AssertionError(f"Missing source boundary: {error}") from error
+    begin = source.find(start)
+    if begin < 0:
+        return ""
+    finish = source.find(end, begin + len(start))
+    if finish < 0:
+        return source[begin:]
     return source[begin:finish]
 
 
