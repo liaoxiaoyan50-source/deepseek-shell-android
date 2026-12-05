@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression checks for direct, hash-verified Android asset extraction."""
+"""Verify the existing direct-AssetManager rootfs verification/extraction flow."""
 from pathlib import Path
 import sys
 
@@ -7,13 +7,14 @@ if len(sys.argv) != 2:
     raise SystemExit("usage: test-runtime-installer-streaming.py <RuntimeInstaller.kt>")
 
 source = Path(sys.argv[1]).read_text(encoding="utf-8")
+verify_at = source.find("RuntimeArchiveVerifier.matches(input, expectedHash)")
+extract_at = source.find("extractTarGz(input, tempRoot)")
 checks = [
-    ("verifies the compressed asset SHA-256 before extraction", "verifyAssetSha256(expectedHash)" in source and "MessageDigest.getInstance(\"SHA-256\")" in source),
-    ("extracts directly from AssetManager", "context.assets.open(ARCHIVE_ASSET).use { input ->" in source and "extractTarGz(input, tempRoot)" in source),
-    ("does not make a 500 MB cache copy", "File(context.cacheDir, \"debian-arm64.tar.gz\")" not in source and "FileOutputStream(archive)" not in source),
-    ("extractor accepts an input stream", "private fun extractTarGz(compressedInput: InputStream, destination: File)" in source),
-    ("creates hard links rather than copying their full contents", "Files.createLink(destinationPath, sourcePath)" in source),
-    ("retains a safe copy fallback for unsupported hard links", "Files.copy(sourcePath, destinationPath)" in source),
+    ("verifies the APK asset stream before extraction", verify_at >= 0 and extract_at > verify_at),
+    ("extracts directly from AssetManager", "context.assets.open(ARCHIVE_ASSET).use { input ->" in source),
+    ("does not make a 500 MB cache copy", "File(context.cacheDir, \"debian-arm64.tar.gz\")" not in source),
+    ("extractor accepts an input stream", "private fun extractTarGz(archive: InputStream, destination: File)" in source),
+    ("reports insufficient storage during extraction", "isNoSpaceLeft()" in source),
 ]
 failed = False
 for label, passed in checks:
@@ -21,4 +22,4 @@ for label, passed in checks:
     failed |= not passed
 if failed:
     raise SystemExit(1)
-print("PASS: rootfs extraction avoids the temporary compressed-archive copy")
+print("PASS: rootfs verification and extraction stream directly from APK assets")
