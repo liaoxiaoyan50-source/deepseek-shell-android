@@ -179,6 +179,22 @@ jobs:
       - name: Verify Android AssetManager-safe rootfs asset naming
         run: bash scripts/test-prepare-android-runtime-assets.sh
 
+      - name: Transform the production installer asset reference (compile fixture)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/deepseek-runtime-name-fixture"
+          mkdir -p "$fixture/runtime"
+          printf 'compile-fixture-rootfs\n' | gzip -n > "$fixture/runtime/debian-arm64.tar.gz"
+          sha256sum "$fixture/runtime/debian-arm64.tar.gz" | awk '{print $1}' > "$fixture/runtime/debian-arm64.sha256"
+          installer="app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt"
+          bash "${GITHUB_WORKSPACE}/scripts/prepare-android-runtime-assets.sh" "$installer" "$fixture"
+          grep -Fq '"runtime/debian-arm64.tar.gzip"' "$installer"
+          test -s "$fixture/runtime/debian-arm64.tar.gzip"
+          gzip -t "$fixture/runtime/debian-arm64.tar.gzip"
+          echo "Production RuntimeInstaller.kt now points to the AssetManager-safe .tar.gzip asset."
+
       - name: Validate all Python patch and test scripts
         run: |
           set -euo pipefail
