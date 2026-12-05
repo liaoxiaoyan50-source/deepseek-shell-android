@@ -61,6 +61,26 @@ jobs:
           python3 "${GITHUB_WORKSPACE}/scripts/patch-single-screen-ui.py" "$activity"
           python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" "$activity"
 
+      - name: Prove startup log export is missing (RED)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-diagnostics-export.py" app/src/main/java/io/github/deepseekshell/MainActivity.kt; then
+            echo "::error::diagnostics export test unexpectedly passed before patch"
+            exit 1
+          fi
+          echo "EXPECTED RED: original Activity has no DSH diagnostics export."
+
+      - name: Apply safe DSH diagnostics export and validate (GREEN)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          activity="app/src/main/java/io/github/deepseekshell/MainActivity.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-diagnostics-export.py" "$activity"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-diagnostics-export.py" "$activity"
+
       - name: Prove old runtime behavior fails the new tests (RED)
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         shell: bash
@@ -108,10 +128,29 @@ jobs:
           python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-image-slimming.py" runtime/docker/Dockerfile
           python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-image-slimming.py" runtime/docker/Dockerfile
 
+      - name: Prove rootfs compression can be improved (RED)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-compression.py" scripts/build-runtime.sh; then
+            echo "::error::compression test unexpectedly passed before patch"
+            exit 1
+          fi
+          echo "EXPECTED RED: runtime archive still uses gzip level 1."
+
+      - name: Apply maximum deterministic rootfs compression (GREEN)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-compression.py" scripts/build-runtime.sh
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-compression.py" scripts/build-runtime.sh
+
       - name: Validate all Python patch and test scripts
         run: |
           set -euo pipefail
-          python3 -m py_compile scripts/patch-runtime-installer-streaming.py scripts/test-runtime-installer-streaming.py scripts/test-runtime-installer-hardlinks.py scripts/patch-runtime-startup-diagnostics.py scripts/test-runtime-startup-diagnostics.py scripts/patch-runtime-image-slimming.py scripts/test-runtime-image-slimming.py
+          python3 -m py_compile scripts/patch-runtime-installer-streaming.py scripts/test-runtime-installer-streaming.py scripts/test-runtime-installer-hardlinks.py scripts/patch-runtime-startup-diagnostics.py scripts/test-runtime-startup-diagnostics.py scripts/patch-runtime-image-slimming.py scripts/test-runtime-image-slimming.py scripts/patch-diagnostics-export.py scripts/test-diagnostics-export.py scripts/patch-runtime-compression.py scripts/test-runtime-compression.py
 
       - uses: gradle/actions/setup-gradle@v4
         with:
