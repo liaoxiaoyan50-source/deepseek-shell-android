@@ -32,6 +32,7 @@ checks = [
     ("keeps console and WebView as sibling full-screen screens", "root.addView(consolePanel)" in layout and "root.addView(webView)" in layout and "FrameLayout.LayoutParams.MATCH_PARENT" in layout),
     ("console screen hides WebView", "consolePanel.visibility = View.VISIBLE" in console_screen and "webView.visibility = View.GONE" in console_screen),
     ("Harness screen hides the complete console", "consolePanel.visibility = View.GONE" in harness_screen and "webView.visibility = View.VISIBLE" in harness_screen),
+    ("returning to Harness preserves the existing WebView session", "if (!harnessPageRequested)" in harness_screen and "harnessPageRequested = false" in console_screen),
     ("runtime URL switches to Harness screen", "harnessUrl = url" in runtime_url and "showHarness()" in runtime_url),
     ("terminal runtime states return to console", "showConsole(clearWebContent = true)" in runtime_state),
     ("Back returns to console after WebView history is exhausted", "webView.canGoBack()" in back_handler and "webView.goBack()" in back_handler and "showConsole()" in back_handler),
