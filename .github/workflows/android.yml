@@ -44,14 +44,14 @@ jobs:
         run: |
           set -euo pipefail
           echo "=== Android source file inventory ==="
-          find app/src/main -type f \\( -name '*.kt' -o -name '*.java' -o -path '*/res/layout/*.xml' \\) -print | sort
+          find app/src/main -type f \( -name '*.kt' -o -name '*.java' -o -path '*/res/layout/*.xml' \) -print | sort
           echo "=== UI and runtime host source candidates ==="
           while IFS= read -r file; do
             if grep -Eq 'WebView|RuntimeService|setContentView|ComposeView|loadUrl|DshStartupUrlParser|WebViewClient' "$file"; then
               echo "===== SOURCE: $file ====="
               sed -n '1,520p' "$file"
             fi
-          done < <(find app/src/main -type f \\( -name '*.kt' -o -name '*.java' \\) | sort)
+          done < <(find app/src/main -type f \( -name '*.kt' -o -name '*.java' \) | sort)
           echo "=== Layout XML files ==="
           while IFS= read -r file; do
             echo "===== LAYOUT: $file ====="
