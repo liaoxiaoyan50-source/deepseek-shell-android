@@ -98,8 +98,8 @@ launcher = replace_once(
     "import io.github.deepseekshell.core.LoopbackPortAllocator\n",
     "launcher allocator import",
 )
-launcher_old = "            dshHome = dshHome.absolutePath,\\n        )"
-launcher_new = (
+launcher_old = "            dshHome = dshHome.absolutePath," + chr(10) + "        )"
+launcher_new = ("            dshHome = dshHome.absolutePath," + chr(10) + "            webPort = LoopbackPortAllocator.allocate()," + chr(10) + "        )"
     "            dshHome = dshHome.absolutePath,\\n"
     "            webPort = LoopbackPortAllocator.allocate(),\\n"
     "        )"
