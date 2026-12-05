@@ -30,16 +30,16 @@ jobs:
         run: |
           set -euo pipefail
           echo "=== Android source inventory ==="
-          find app/src/main -type f \\( -name '*.kt' -o -name '*.java' -o -path '*/res/layout/*.xml' -o -path '*/res/menu/*.xml' -o -path '*/res/navigation/*.xml' -o -name 'AndroidManifest.xml' \\) -print | sort
+          find app/src/main -type f \( -name '*.kt' -o -name '*.java' -o -path '*/res/layout/*.xml' -o -path '*/res/menu/*.xml' -o -path '*/res/navigation/*.xml' -o -name 'AndroidManifest.xml' \) -print | sort
           echo "=== Kotlin / Java source ==="
           while IFS= read -r file; do
             echo "===== SOURCE: $file ====="
             sed -n '1,800p' "$file"
-          done < <(find app/src/main -type f \\( -name '*.kt' -o -name '*.java' \\) | sort)
+          done < <(find app/src/main -type f \( -name '*.kt' -o -name '*.java' \) | sort)
           echo "=== Android layout / navigation resources ==="
           while IFS= read -r file; do
             echo "===== RESOURCE: $file ====="
             sed -n '1,500p' "$file"
-          done < <(find app/src/main/res -type f \\( -path '*/layout/*.xml' -o -path '*/menu/*.xml' -o -path '*/navigation/*.xml' \\) | sort)
+          done < <(find app/src/main/res -type f \( -path '*/layout/*.xml' -o -path '*/menu/*.xml' -o -path '*/navigation/*.xml' \) | sort)
           echo "=== Android manifest ==="
           sed -n '1,300p' app/src/main/AndroidManifest.xml
