@@ -98,15 +98,16 @@ launcher = replace_once(
     "import io.github.deepseekshell.core.LoopbackPortAllocator\n",
     "launcher allocator import",
 )
-for label in ("PRoot selected web port", "CHROOT selected web port"):
-    launcher = replace_once(
-        launcher,
-        "            dshHome = dshHome.absolutePath,\n        )",
-        "            dshHome = dshHome.absolutePath,\n"
-        "            webPort = LoopbackPortAllocator.allocate(),\n"
-        "        )",
-        label,
-    )
+launcher_old = "            dshHome = dshHome.absolutePath,\\n        )"
+launcher_new = (
+    "            dshHome = dshHome.absolutePath,\\n"
+    "            webPort = LoopbackPortAllocator.allocate(),\\n"
+    "        )"
+)
+if launcher.count(launcher_old) != 2:
+    raise SystemExit(f"Both launchers must be patched; found {launcher.count(launcher_old)} matches")
+launcher = launcher.replace(launcher_old, launcher_new)
+
 
 tests = replace_once(
     tests,
