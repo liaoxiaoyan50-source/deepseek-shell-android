@@ -13,7 +13,7 @@ checks = [
     ("copies the latest log to the selected URI", "contentResolver.openOutputStream(uri)" in source and "log.bufferedReader" in source),
     ("redacts credential-bearing lines", "sanitizeDiagnosticLine" in source and "credentialPattern" in source),
     ("redacts URLs", 'URL 已脱敏' in source),
-    ("caps exported log size", "MAX_DIAGNOSTICS_EXPORT_BYTES" in source),
+    ("caps exported log size", "maxDiagnosticsExportBytes" in source),
     ("handles canceled and failed exports", "onActivityResult" in source and "导出诊断失败" in source),
 ]
 failed = False
