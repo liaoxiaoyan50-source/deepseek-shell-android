@@ -1,0 +1,74 @@
+name: Verify Android screen switch patch
+
+on:
+  push:
+    branches:
+      - fix/single-screen-harness-ui-v2
+
+permissions:
+  contents: read
+
+jobs:
+  verify-ui-patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK / NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Reassemble archived Android source
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
+          cat payload/source.tar.xz.part* > "$archive"
+          echo "107764725e4f52169c6edad2017b6aebbc758314cf8648c03df5c506ec6078df  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/deepseek-shell-android"
+
+      - name: Apply baseline Android build patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/deepseek-shell-android"
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/android-api-36.patch
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/runtime-rootfs-streaming.patch
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/runtime-assets-source-set.patch
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/pin-proot-source.patch
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/allow-dsh-install-scripts.patch
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/smoke-dsh-web-runtime.patch
+
+      - name: Apply and verify exclusive native / Harness screens
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          activity="app/src/main/java/io/github/deepseekshell/MainActivity.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-single-screen-ui.py" "$activity"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" "$activity"
+          echo "=== Patched screen/navigation methods ==="
+          grep -n -A18 -E 'private fun (showConsole|showHarness)|override fun onRuntime(State|Url)|override fun onBackPressed' "$activity"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Compile Android Kotlin sources
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle wrapper --gradle-version 8.13 --distribution-type bin
+          ./gradlew --no-daemon :app:compileDebugKotlin
