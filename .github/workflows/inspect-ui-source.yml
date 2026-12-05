@@ -29,8 +29,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" \\
-            app/src/main/java/io/github/deepseekshell/MainActivity.kt; then
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" app/src/main/java/io/github/deepseekshell/MainActivity.kt; then
             echo "::error::UI regression test unexpectedly passed before the fix"
             exit 1
           else
