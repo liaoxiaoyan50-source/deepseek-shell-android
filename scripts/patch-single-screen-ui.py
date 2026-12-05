@@ -165,7 +165,7 @@ update_and_screens = '''    private fun updateButton() {
         }
     }'''
 
-replace_method("private fun updateButton() {", "override fun onRuntimeState()", update_and_screens, "screen switching methods")
+replace_method("private fun updateButton() {", "override fun onRuntimeState(", update_and_screens, "screen switching methods")
 
 runtime_states = '''    override fun onRuntimeState(state: String, detail: String?) {
         showStatus(state, detail)
