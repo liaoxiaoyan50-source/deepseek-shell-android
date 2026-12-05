@@ -13,7 +13,7 @@ checks = [
     ("binds the web server only to loopback", 'append("--host 127.0.0.1' in builder),
     ("CHROOT kills and waits for DSH before unmounting", "kill -TERM" in builder and "wait" in builder and "DSH_PID" in builder),
     ("CHROOT cleanup traps termination signals", "trap 'exit 143' HUP INT TERM" in builder),
-    ("both launchers use the port allocator", launcher.count("LoopbackPortAllocator.allocate()") == 2),
+    ("both PRoot and CHROOT classes use the port allocator", "class ChrootProcessLauncher" in launcher and launcher.split("class ChrootProcessLauncher", 1)[0].count("LoopbackPortAllocator.allocate()") == 1 and launcher.split("class ChrootProcessLauncher", 1)[1].count("LoopbackPortAllocator.allocate()") == 1),
     ("unit tests assert the selected dynamic port", "paths.webPort.toString()" in tests and "LoopbackPortAllocator.allocate()" in tests),
 ]
 failed = False
