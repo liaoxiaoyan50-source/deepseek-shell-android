@@ -104,9 +104,11 @@ jobs:
         run: |
           set -euo pipefail
           INSTALLER="app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt"
-          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" "$INSTALLER" || true
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" "$INSTALLER"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-hardlinks.py" "$INSTALLER" || true
           python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-installer-streaming.py" "$INSTALLER"
           python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" "$INSTALLER"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-hardlinks.py" "$INSTALLER"
 
       - name: Capture safe DSH startup failure diagnostics
         working-directory: ${{ runner.temp }}/deepseek-shell-android
