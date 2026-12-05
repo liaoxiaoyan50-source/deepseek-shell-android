@@ -133,7 +133,7 @@ jobs:
             echo "-- Node global modules (MiB) --"
             du -x -m -d3 /usr/local/lib/node_modules 2>/dev/null | sort -nr | head -25 || true
             echo "-- largest installed Debian packages (KiB) --"
-            dpkg-query -W -f='\${Installed-Size}\t\${binary:Package}\n' 2>/dev/null | sort -nr | head -30
+            dpkg-query -W -f='${Installed-Size}\t${binary:Package}\n' 2>/dev/null | sort -nr | head -30
           '
           "${GITHUB_WORKSPACE}/scripts/test-stage-runtime-assets.sh"
           # Stage the generated payload into an explicit Android Gradle assets source set.
