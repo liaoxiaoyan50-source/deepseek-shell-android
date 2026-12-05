@@ -25,7 +25,7 @@ replace_once(
 )
 replace_once(
     "import java.io.FileOutputStream\n",
-    "import java.io.FileOutputStream\nimport java.io.InputStream\n",
+    "import java.io.InputStream\n",
     "InputStream import",
 )
 
@@ -107,8 +107,9 @@ helper = '''    private fun verifyAssetSha256(expectedHash: String) {
             }
         }
         val hex = "0123456789abcdef"
-        val actualHash = buildString(digest.digest().size * 2) {
-            digest.digest().forEach { byte ->
+        val hashBytes = digest.digest()
+        val actualHash = buildString(hashBytes.size * 2) {
+            hashBytes.forEach { byte ->
                 val value = byte.toInt() and 0xff
                 append(hex[value ushr 4])
                 append(hex[value and 0x0f])
