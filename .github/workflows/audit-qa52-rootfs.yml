@@ -20,7 +20,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh release download qa-build-52 --repo "$GITHUB_REPOSITORY" --pattern app-debug.apk --dir "$RUNNER_TEMP"
+          curl --fail --location --silent --show-error \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "Accept: application/octet-stream" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/835815029" \
+            --output "$RUNNER_TEMP/app-debug.apk"
           apk="$RUNNER_TEMP/app-debug.apk"
           rootfs_archive="$RUNNER_TEMP/debian-arm64.tar.gz"
           rootfs_dir="$RUNNER_TEMP/rootfs"
