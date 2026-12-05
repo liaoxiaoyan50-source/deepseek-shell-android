@@ -176,6 +176,9 @@ jobs:
           python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-compression.py" scripts/build-runtime.sh
           python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-compression.py" scripts/build-runtime.sh
 
+      - name: Verify Android AssetManager-safe rootfs asset naming
+        run: bash scripts/test-prepare-android-runtime-assets.sh
+
       - name: Validate all Python patch and test scripts
         run: |
           set -euo pipefail
