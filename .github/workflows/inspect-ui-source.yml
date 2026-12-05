@@ -42,10 +42,10 @@ jobs:
         run: |
           set -euo pipefail
           echo "=== Container command builder locations ==="
-          while IFS= read -r file; do
+          find . -type f -name 'ContainerCommandBuilder.kt' -o -name 'ContainerPaths.kt' | while IFS= read -r file; do
             echo "===== INSPECT: $file ====="
             sed -n '1,500p' "$file"
-          done < <(find . -type f | grep -E '(ContainerCommandBuilder|ContainerPaths)\\.kt)
+          done
           for file in runtime/docker/Dockerfile scripts/build-runtime.sh app/src/main/java/io/github/deepseekshell/core/ContainerCommandBuilder.kt app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt app/src/main/java/io/github/deepseekshell/runtime/ChrootProcessLauncher.kt app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt; do
             if [[ -f "$file" ]]; then
               echo "===== INSPECT: $file ====="
