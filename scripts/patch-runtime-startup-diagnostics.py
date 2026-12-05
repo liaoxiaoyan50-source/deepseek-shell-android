@@ -53,6 +53,23 @@ private class ProcessOutputTail {
 }
 '''
 
+replace_once(
+    "import java.util.concurrent.CopyOnWriteArraySet\\n",
+    "import java.util.concurrent.CopyOnWriteArraySet\\nimport java.util.concurrent.TimeUnit\\n",
+    "graceful process termination import",
+)
+
+replace_once(
+    "                startedProcess?.destroyForcibly()",
+    "                startedProcess?.let { child ->\\n"
+    "                    runCatching {\\n"
+    "                        child.destroy()\\n"
+    "                        if (!child.waitFor(1_500, TimeUnit.MILLISECONDS)) child.destroyForcibly()\\n"
+    "                    }.onFailure { child.destroyForcibly() }\\n"
+    "                }",
+    "graceful startup failure cleanup",
+)
+
 anchor = "class RuntimeService : Service() {"
 replace_once(anchor, helper + "\n" + anchor, "output-tail helper")
 
