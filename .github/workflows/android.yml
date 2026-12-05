@@ -133,6 +133,17 @@ jobs:
           python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-startup-diagnostics.py" "$SERVICE"
           python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-startup-diagnostics.py" "$SERVICE"
 
+      - name: Allocate unique DSH loopback port and clean CHROOT child processes
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          CORE="core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt"
+          LAUNCHER="app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt"
+          CORE_TEST="core/src/test/kotlin/io/github/deepseekshell/core/ContainerCommandBuilderTest.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-loopback-port-and-chroot-cleanup.py" "$CORE" "$LAUNCHER" "$CORE_TEST"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-loopback-port-and-chroot-cleanup.py" "$CORE" "$LAUNCHER" "$CORE_TEST"
+
       - name: Increase Debian rootfs gzip compression
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         shell: bash
