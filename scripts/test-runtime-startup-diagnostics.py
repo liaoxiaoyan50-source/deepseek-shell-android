@@ -16,6 +16,8 @@ checks = [
     ("reports the child process exit code", "child.exitValue()" in source and "exit=" in source),
     ("adds recent output to startup failures", "最近输出：" in source and "outputTail.summary()" in source),
     ("does not expose the raw DSH startup URL", "never store or display it" in source),
+    ("allows failed CHROOT cleanup traps to run", "child.destroy()" in source and "waitFor(1_500, TimeUnit.MILLISECONDS)" in source),
+    ("force-kills only after the grace period", "if (!child.waitFor(1_500, TimeUnit.MILLISECONDS)) child.destroyForcibly()" in source),
 ]
 failed = False
 for label, passed in checks:
