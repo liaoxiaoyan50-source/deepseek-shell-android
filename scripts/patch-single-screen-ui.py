@@ -41,7 +41,8 @@ replace_once(
     "    private lateinit var consolePanel: LinearLayout\n"
     "    private lateinit var openHarnessButton: Button\n"
     "    private var harnessUrl: String? = null\n"
-    "    private var showingHarness = false\n",
+    "    private var showingHarness = false\n"
+    "    private var harnessPageRequested = false\n",
     "screen state fields",
 )
 
@@ -144,6 +145,7 @@ update_and_screens = '''    private fun updateButton() {
         webView.visibility = View.GONE
         consolePanel.visibility = View.VISIBLE
         if (clearWebContent) {
+            harnessPageRequested = false
             webView.stopLoading()
             webView.loadUrl("about:blank")
             webView.clearHistory()
@@ -159,8 +161,8 @@ update_and_screens = '''    private fun updateButton() {
         showingHarness = true
         consolePanel.visibility = View.GONE
         webView.visibility = View.VISIBLE
-        if (webView.url != url) {
-            webView.clearHistory()
+        if (!harnessPageRequested) {
+            harnessPageRequested = true
             webView.loadUrl(url)
         }
     }'''
