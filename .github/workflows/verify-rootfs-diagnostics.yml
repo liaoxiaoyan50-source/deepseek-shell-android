@@ -14,6 +14,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install Android SDK / NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
       - name: Reassemble archived Android source
         shell: bash
         run: |
@@ -35,6 +51,15 @@ jobs:
           patch --batch --fuzz=0 --directory "$src" -p1 < patches/pin-proot-source.patch
           patch --batch --fuzz=0 --directory "$src" -p1 < patches/allow-dsh-install-scripts.patch
           patch --batch --fuzz=0 --directory "$src" -p1 < patches/smoke-dsh-web-runtime.patch
+
+      - name: Apply and verify exclusive native / Harness screens
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          activity="app/src/main/java/io/github/deepseekshell/MainActivity.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-single-screen-ui.py" "$activity"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" "$activity"
 
       - name: Prove old runtime behavior fails the new tests (RED)
         working-directory: ${{ runner.temp }}/deepseek-shell-android
@@ -86,4 +111,16 @@ jobs:
       - name: Validate all Python patch and test scripts
         run: |
           set -euo pipefail
-          python3 -m py_compile scripts/patch-runtime-installer-streaming.py scripts/test-runtime-installer-streaming.py scripts/patch-runtime-startup-diagnostics.py scripts/test-runtime-startup-diagnostics.py scripts/patch-runtime-image-slimming.py scripts/test-runtime-image-slimming.py
+          python3 -m py_compile scripts/patch-runtime-installer-streaming.py scripts/test-runtime-installer-streaming.py scripts/test-runtime-installer-hardlinks.py scripts/patch-runtime-startup-diagnostics.py scripts/test-runtime-startup-diagnostics.py scripts/patch-runtime-image-slimming.py scripts/test-runtime-image-slimming.py
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Compile Android sources and run core tests
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle wrapper --gradle-version 8.13 --distribution-type bin
+          ./gradlew --no-daemon :core:test :app:compileDebugKotlin
