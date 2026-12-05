@@ -3,14 +3,18 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, fix/rootfs-size-and-startup-diagnostics ]
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
@@ -78,6 +82,16 @@ jobs:
       - name: Apply DSH Web runtime smoke test
         run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/smoke-dsh-web-runtime.patch
 
+      - name: Remove build-only tools from the final Debian runtime
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          DOCKERFILE="runtime/docker/Dockerfile"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-image-slimming.py" "$DOCKERFILE" || true
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-image-slimming.py" "$DOCKERFILE"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-image-slimming.py" "$DOCKERFILE"
+
       - name: Switch Android host between native console and Harness WebView
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         shell: bash
@@ -88,12 +102,108 @@ jobs:
           python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" "$ACTIVITY"
           echo "Verified native console and Harness WebView are mutually exclusive screens."
 
+      - name: Add one-tap DSH startup log export
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ACTIVITY="app/src/main/java/io/github/deepseekshell/MainActivity.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-diagnostics-export.py" "$ACTIVITY"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-diagnostics-export.py" "$ACTIVITY"
+
+      - name: Stream and optimize Android Debian rootfs installation
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          INSTALLER="app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" "$INSTALLER"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-hardlinks.py" "$INSTALLER" || true
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-installer-streaming.py" "$INSTALLER"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" "$INSTALLER"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-hardlinks.py" "$INSTALLER"
+
+      - name: Capture safe DSH startup failure diagnostics
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          SERVICE="app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-startup-diagnostics.py" "$SERVICE" || true
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-startup-diagnostics.py" "$SERVICE"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-startup-diagnostics.py" "$SERVICE"
+
+      - name: Allocate unique DSH loopback port and clean CHROOT child processes
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          CORE="core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt"
+          LAUNCHER="app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt"
+          CORE_TEST="core/src/test/kotlin/io/github/deepseekshell/core/ContainerCommandBuilderTest.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-loopback-port-and-chroot-cleanup.py" "$CORE" "$LAUNCHER" "$CORE_TEST"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-loopback-port-and-chroot-cleanup.py" "$CORE" "$LAUNCHER" "$CORE_TEST"
+
+      - name: Increase Debian rootfs gzip compression
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_SCRIPT="scripts/build-runtime.sh"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-compression.py" "$BUILD_SCRIPT"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-compression.py" "$BUILD_SCRIPT"
+
       - name: Build PRoot and Debian runtime
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         run: |
           ./scripts/build-proot.sh
           python3 "${GITHUB_WORKSPACE}/scripts/verify-proot-elf.py" app/src/main/jniLibs/arm64-v8a
           ./scripts/build-runtime.sh
+          echo "=== DSH Web smoke test after build-toolchain purge ==="
+          docker run --rm --platform linux/arm64 --entrypoint /bin/sh deepseek-shell-debian-arm64:bookworm -c '
+            set -eu
+            dsh --help >/dev/null
+            mkdir -p /tmp/dsh-post-purge-home
+            DSH_HOME=/tmp/dsh-post-purge-home /usr/bin/dsh --profile web --no-open --host 127.0.0.1 --port 3080 >/tmp/dsh-post-purge.log 2>&1 &
+            dsh_pid=$!
+            trap "kill \"$dsh_pid\" 2>/dev/null || true" EXIT
+            ready=0
+            for attempt in $(seq 1 60); do
+              if ! kill -0 "$dsh_pid" 2>/dev/null; then cat /tmp/dsh-post-purge.log; exit 1; fi
+              status="$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:3080/ || true)"
+              if [ "$status" = "200" ] || [ "$status" = "401" ]; then ready=1; break; fi
+              sleep 1
+            done
+            if [ "$ready" != "1" ] || ! grep -q "dsh web:" /tmp/dsh-post-purge.log; then
+              cat /tmp/dsh-post-purge.log
+              exit 1
+            fi
+            kill "$dsh_pid" 2>/dev/null || true
+            wait "$dsh_pid" 2>/dev/null || true
+            rm -rf /tmp/dsh-post-purge-home /tmp/dsh-post-purge.log
+          '
+          echo "=== Debian ARM64 runtime filesystem and Node module audit ==="
+          docker run --rm --platform linux/arm64 --entrypoint /bin/sh deepseek-shell-debian-arm64:bookworm -c '
+            set -eu
+            npm_root="$(npm root -g)"
+            echo "NPM_GLOBAL_ROOT=$npm_root"
+            echo "-- top-level directories (MiB) --"
+            du -x -m -d1 / 2>/dev/null | sort -nr | head -20
+            echo "-- /usr tree (MiB) --"
+            du -x -m -d2 /usr 2>/dev/null | sort -nr | head -45
+            echo "-- npm global root package breakdown (MiB) --"
+            du -x -m -d3 "$npm_root" 2>/dev/null | sort -nr | head -80
+            echo "-- all top-level global npm packages (MiB) --"
+            find "$npm_root" -mindepth 1 -maxdepth 3 -type d -exec du -sm {} \; 2>/dev/null | sort -nr | head -60
+            echo "-- largest individual npm files (>10 MiB) --"
+            find "$npm_root" -type f -size +10M -printf "%s %p\\n" 2>/dev/null | sort -nr | head -40
+            echo "-- largest Debian packages (KiB Installed-Size) --"
+            dpkg-query -W -f="\${Package} \${Installed-Size}\n" 2>/dev/null | sort -k2,2nr | head -30
+            echo "-- DSH entry point --"
+            dsh_bin="$(command -v dsh)"
+            echo "DSH_BIN=$dsh_bin"
+            readlink -f "$dsh_bin"
+          '
           "${GITHUB_WORKSPACE}/scripts/test-stage-runtime-assets.sh"
           # Stage the generated payload into an explicit Android Gradle assets source set.
           "${GITHUB_WORKSPACE}/scripts/stage-runtime-assets.sh" \

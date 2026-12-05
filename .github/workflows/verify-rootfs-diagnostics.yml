@@ -1,0 +1,213 @@
+name: Verify rootfs and startup diagnostics patches
+
+on:
+  push:
+    branches:
+      - fix/rootfs-size-and-startup-diagnostics
+
+concurrency:
+  group: verify-rootfs-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-rootfs-and-diagnostics:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Install Android SDK / NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Reassemble archived Android source
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
+          cat payload/source.tar.xz.part* > "$archive"
+          echo "107764725e4f52169c6edad2017b6aebbc758314cf8648c03df5c506ec6078df  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/deepseek-shell-android"
+
+      - name: Apply prerequisite build patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/deepseek-shell-android"
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/android-api-36.patch
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/runtime-rootfs-streaming.patch
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/runtime-assets-source-set.patch
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/pin-proot-source.patch
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/allow-dsh-install-scripts.patch
+          patch --batch --fuzz=0 --directory "$src" -p1 < patches/smoke-dsh-web-runtime.patch
+
+      - name: Apply and verify exclusive native / Harness screens
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          activity="app/src/main/java/io/github/deepseekshell/MainActivity.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-single-screen-ui.py" "$activity"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" "$activity"
+
+      - name: Prove startup log export is missing (RED)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-diagnostics-export.py" app/src/main/java/io/github/deepseekshell/MainActivity.kt; then
+            echo "::error::diagnostics export test unexpectedly passed before patch"
+            exit 1
+          fi
+          echo "EXPECTED RED: original Activity has no DSH diagnostics export."
+
+      - name: Apply safe DSH diagnostics export and validate (GREEN)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          activity="app/src/main/java/io/github/deepseekshell/MainActivity.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-diagnostics-export.py" "$activity"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-diagnostics-export.py" "$activity"
+
+      - name: Prove old runtime behavior fails the new tests (RED)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-hardlinks.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt; then
+            echo "::error::hard-link optimization test unexpectedly passed before patch"
+            exit 1
+          else
+            echo "EXPECTED RED: tar hard links are still copied on the original source"
+          fi
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-startup-diagnostics.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt; then
+            echo "::error::startup diagnostics test unexpectedly passed before patch"
+            exit 1
+          fi
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-image-slimming.py" runtime/docker/Dockerfile; then
+            echo "::error::image slimming test unexpectedly passed before patch"
+            exit 1
+          fi
+          echo "RED confirmed for the old installer, startup diagnostics, and rootfs package set."
+
+      - name: Apply direct-streaming rootfs installer and validate
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-installer-streaming.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-streaming.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-installer-hardlinks.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt
+
+      - name: Apply redacted process diagnostics and validate
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-startup-diagnostics.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-startup-diagnostics.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt
+
+      - name: Prove fixed-port and CHROOT cleanup weaknesses (RED)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          CORE="core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt"
+          LAUNCHER="app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt"
+          CORE_TEST="core/src/test/kotlin/io/github/deepseekshell/core/ContainerCommandBuilderTest.kt"
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-loopback-port-and-chroot-cleanup.py" "$CORE" "$LAUNCHER" "$CORE_TEST"; then
+            echo "::error::loopback/CHROOT cleanup test unexpectedly passed before patch"
+            exit 1
+          fi
+          echo "EXPECTED RED: original Android launchers still use fixed port 3080."
+
+      - name: Apply unique loopback port and graceful CHROOT cleanup (GREEN)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          CORE="core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt"
+          LAUNCHER="app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt"
+          CORE_TEST="core/src/test/kotlin/io/github/deepseekshell/core/ContainerCommandBuilderTest.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-loopback-port-and-chroot-cleanup.py" "$CORE" "$LAUNCHER" "$CORE_TEST"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-loopback-port-and-chroot-cleanup.py" "$CORE" "$LAUNCHER" "$CORE_TEST"
+
+      - name: Remove build-only toolchain and validate
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-image-slimming.py" runtime/docker/Dockerfile
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-image-slimming.py" runtime/docker/Dockerfile
+
+      - name: Prove rootfs compression can be improved (RED)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-compression.py" scripts/build-runtime.sh; then
+            echo "::error::compression test unexpectedly passed before patch"
+            exit 1
+          fi
+          echo "EXPECTED RED: runtime archive still uses gzip level 1."
+
+      - name: Apply maximum deterministic rootfs compression (GREEN)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-compression.py" scripts/build-runtime.sh
+          python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-compression.py" scripts/build-runtime.sh
+
+      - name: Verify Android AssetManager-safe rootfs asset naming
+        run: bash scripts/test-prepare-android-runtime-assets.sh
+
+      - name: Transform the production installer asset reference (compile fixture)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture="$RUNNER_TEMP/deepseek-runtime-name-fixture"
+          mkdir -p "$fixture/runtime"
+          printf 'compile-fixture-rootfs\n' | gzip -n > "$fixture/runtime/debian-arm64.tar.gz"
+          sha256sum "$fixture/runtime/debian-arm64.tar.gz" | awk '{print $1}' > "$fixture/runtime/debian-arm64.sha256"
+          installer="app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt"
+          bash "${GITHUB_WORKSPACE}/scripts/prepare-android-runtime-assets.sh" "$installer" "$fixture"
+          grep -Fq '"runtime/debian-arm64.tar.gzip"' "$installer"
+          test -s "$fixture/runtime/debian-arm64.tar.gzip"
+          gzip -t "$fixture/runtime/debian-arm64.tar.gzip"
+          echo "Production RuntimeInstaller.kt now points to the AssetManager-safe .tar.gzip asset."
+
+      - name: Validate all Python patch and test scripts
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/patch-runtime-installer-streaming.py scripts/test-runtime-installer-streaming.py scripts/test-runtime-installer-hardlinks.py scripts/patch-runtime-startup-diagnostics.py scripts/test-runtime-startup-diagnostics.py scripts/patch-runtime-image-slimming.py scripts/test-runtime-image-slimming.py scripts/patch-diagnostics-export.py scripts/test-diagnostics-export.py scripts/patch-runtime-compression.py scripts/test-runtime-compression.py scripts/patch-loopback-port-and-chroot-cleanup.py scripts/test-loopback-port-and-chroot-cleanup.py
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Compile Android sources and run core tests
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle wrapper --gradle-version 8.13 --distribution-type bin
+          ./gradlew --no-daemon :core:test :app:compileDebugKotlin
