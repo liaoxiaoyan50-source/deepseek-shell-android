@@ -99,14 +99,16 @@ launcher = replace_once(
     "launcher allocator import",
 )
 launcher_old = "            dshHome = dshHome.absolutePath," + chr(10) + "        )"
-launcher_new = ("            dshHome = dshHome.absolutePath," + chr(10) + "            webPort = LoopbackPortAllocator.allocate()," + chr(10) + "        )"
-    "            dshHome = dshHome.absolutePath,\\n"
-    "            webPort = LoopbackPortAllocator.allocate(),\\n"
+launcher_new = (
+    "            dshHome = dshHome.absolutePath," + chr(10)
+    "            webPort = LoopbackPortAllocator.allocate()," + chr(10)
     "        )"
 )
-if launcher.count(launcher_old) != 2:
-    raise SystemExit(f"Both launchers must be patched; found {launcher.count(launcher_old)} matches")
+launcher_matches = launcher.count(launcher_old)
+if launcher_matches != 2:
+    raise SystemExit(f"Expected two launcher constructor sites, found {launcher_matches}")
 launcher = launcher.replace(launcher_old, launcher_new)
+print(f"Patched launcher port allocations: {launcher.count('LoopbackPortAllocator.allocate()')}")
 
 
 tests = replace_once(
