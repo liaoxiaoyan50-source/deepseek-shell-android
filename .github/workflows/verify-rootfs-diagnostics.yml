@@ -124,6 +124,31 @@ jobs:
           python3 "${GITHUB_WORKSPACE}/scripts/patch-runtime-startup-diagnostics.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt
           python3 "${GITHUB_WORKSPACE}/scripts/test-runtime-startup-diagnostics.py" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt
 
+      - name: Prove fixed-port and CHROOT cleanup weaknesses (RED)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          CORE="core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt"
+          LAUNCHER="app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt"
+          CORE_TEST="core/src/test/kotlin/io/github/deepseekshell/core/ContainerCommandBuilderTest.kt"
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-loopback-port-and-chroot-cleanup.py" "$CORE" "$LAUNCHER" "$CORE_TEST"; then
+            echo "::error::loopback/CHROOT cleanup test unexpectedly passed before patch"
+            exit 1
+          fi
+          echo "EXPECTED RED: original Android launchers still use fixed port 3080."
+
+      - name: Apply unique loopback port and graceful CHROOT cleanup (GREEN)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          CORE="core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt"
+          LAUNCHER="app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt"
+          CORE_TEST="core/src/test/kotlin/io/github/deepseekshell/core/ContainerCommandBuilderTest.kt"
+          python3 "${GITHUB_WORKSPACE}/scripts/patch-loopback-port-and-chroot-cleanup.py" "$CORE" "$LAUNCHER" "$CORE_TEST"
+          python3 "${GITHUB_WORKSPACE}/scripts/test-loopback-port-and-chroot-cleanup.py" "$CORE" "$LAUNCHER" "$CORE_TEST"
+
       - name: Remove build-only toolchain and validate
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         shell: bash
@@ -154,7 +179,7 @@ jobs:
       - name: Validate all Python patch and test scripts
         run: |
           set -euo pipefail
-          python3 -m py_compile scripts/patch-runtime-installer-streaming.py scripts/test-runtime-installer-streaming.py scripts/test-runtime-installer-hardlinks.py scripts/patch-runtime-startup-diagnostics.py scripts/test-runtime-startup-diagnostics.py scripts/patch-runtime-image-slimming.py scripts/test-runtime-image-slimming.py scripts/patch-diagnostics-export.py scripts/test-diagnostics-export.py scripts/patch-runtime-compression.py scripts/test-runtime-compression.py
+          python3 -m py_compile scripts/patch-runtime-installer-streaming.py scripts/test-runtime-installer-streaming.py scripts/test-runtime-installer-hardlinks.py scripts/patch-runtime-startup-diagnostics.py scripts/test-runtime-startup-diagnostics.py scripts/patch-runtime-image-slimming.py scripts/test-runtime-image-slimming.py scripts/patch-diagnostics-export.py scripts/test-diagnostics-export.py scripts/patch-runtime-compression.py scripts/test-runtime-compression.py scripts/patch-loopback-port-and-chroot-cleanup.py scripts/test-loopback-port-and-chroot-cleanup.py
 
       - uses: gradle/actions/setup-gradle@v4
         with:
