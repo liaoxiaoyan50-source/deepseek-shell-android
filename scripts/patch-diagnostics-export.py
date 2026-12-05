@@ -132,7 +132,7 @@ replace_once(
     "        private val credentialPattern = Regex(\n"
     "            \"\"\"(?i)(access[_-]?token|refresh[_-]?token|client[_-]?secret|api[_-]?key|apikey|authorization|bearer|password|passwd|secret|token)\"\"\",\n"
     "        )\n"
-    "        private val diagnosticUrlPattern = Regex(\"\"\"https?://[^\\\\s\\\"'<>]+\"\"\", RegexOption.IGNORE_CASE)\n"
+    "        private val diagnosticUrlPattern = Regex(\"\"\"https?://[^\\s\"'<>]+\"\"\", RegexOption.IGNORE_CASE)\n"
     "    }\n",
     "diagnostic redaction patterns",
 )
