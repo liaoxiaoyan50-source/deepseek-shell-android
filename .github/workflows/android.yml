@@ -174,14 +174,16 @@ jobs:
             echo "NPM_GLOBAL_ROOT=$npm_root"
             echo "-- top-level directories (MiB) --"
             du -x -m -d1 / 2>/dev/null | sort -nr | head -20
-            echo "-- /usr and /usr/lib breakdown (MiB) --"
+            echo "-- /usr tree (MiB) --"
             du -x -m -d2 /usr 2>/dev/null | sort -nr | head -45
-            echo "-- global npm modules by package (MiB) --"
-            du -x -m -d3 "$npm_root" 2>/dev/null | sort -nr | head -70
-            echo "-- largest individual global npm files (MiB) --"
-            find "$npm_root" -type f -printf "%s %p\\n" 2>/dev/null | sort -nr | head -40 | awk "{printf \"%.1f MiB %s\\n\", \$1/1048576, \$2}"
-            echo "-- installed Debian package sizes (KiB) --"
-            dpkg-query -W -f="${Package} ${Installed-Size}\\n" 2>/dev/null | sort -k2,2nr | head -30
+            echo "-- npm global root package breakdown (MiB) --"
+            du -x -m -d3 "$npm_root" 2>/dev/null | sort -nr | head -80
+            echo "-- all top-level global npm packages (MiB) --"
+            find "$npm_root" -mindepth 1 -maxdepth 3 -type d -exec du -sm {} \\; 2>/dev/null | sort -nr | head -60
+            echo "-- largest individual npm files (>10 MiB) --"
+            find "$npm_root" -type f -size +10M -printf "%s %p\\n" 2>/dev/null | sort -nr | head -40
+            echo "-- largest Debian packages (KiB Installed-Size) --"
+            dpkg-query -W -f="\\${Package} \\${Installed-Size}\\n" 2>/dev/null | sort -k2,2nr | head -30
             echo "-- DSH entry point --"
             dsh_bin="$(command -v dsh)"
             echo "DSH_BIN=$dsh_bin"
