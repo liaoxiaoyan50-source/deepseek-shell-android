@@ -24,6 +24,19 @@ jobs:
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$archive" -C "$RUNNER_TEMP/deepseek-shell-android"
 
+      - name: Confirm existing UI overlap with regression test (expected RED)
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" \\
+            app/src/main/java/io/github/deepseekshell/MainActivity.kt; then
+            echo "::error::UI regression test unexpectedly passed before the fix"
+            exit 1
+          else
+            echo "EXPECTED RED: original Activity does not implement mutually exclusive screens"
+          fi
+
       - name: Print actual Activity, WebView, layout and manifest source
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         shell: bash
