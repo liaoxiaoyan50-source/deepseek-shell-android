@@ -1,0 +1,43 @@
+name: Inspect Android runtime path mapping
+
+on:
+  push:
+    branches:
+      - diagnostics/ui-source-inspect
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-runtime-mapping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Reassemble archived source
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/project.tar.xz"
+          cat payload/source.tar.xz.part* > "$archive"
+          echo "107764725e4f52169c6edad2017b6aebbc758314cf8648c03df5c506ec6078df  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/src"
+          tar -xJf "$archive" -C "$RUNNER_TEMP/src"
+
+      - name: Inspect DSH home host mapping and container command
+        working-directory: ${{ runner.temp }}/src
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== Core runtime command sources ==="
+          find core/src -type f -name '*.kt' | grep -E 'Container(CommandBuilder|Paths).*\.kt$' | while IFS= read -r file; do
+            echo "===== $file ====="
+            sed -n '1,500p' "$file"
+          done
+          echo "=== App runtime files ==="
+          for file in app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt app/build.gradle.kts; do
+            if [ -f "$file" ]; then
+              echo "===== $file ====="
+              sed -n '1,600p' "$file"
+            fi
+          done
