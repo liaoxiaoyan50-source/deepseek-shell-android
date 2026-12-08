@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "26edf0e93591ce17d2bd52cde069c49e4843a5f3a4d518e2b6432c2d6aac4587  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "88ea67ec02303c23da0a7b46368a19e43552e015a0bc1e11184010db68b1e78a  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
 
@@ -133,6 +133,11 @@ jobs:
           check "chroot reaps child before unmount" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'wait [^ ]*DSH_PID'
           check "chroot traps termination signals" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt "trap 'exit 143' HUP INT TERM"
           check "chroot cleanup regression tests" core/src/test/kotlin/io/github/deepseekshell/core/ContainerCommandBuilderTest.kt 'terminates the child before unmounting'
+          # `su -c` reparents the shell to init, so killing `su` never reaches it and DSH
+          # survived "停止运行" on a real device. The shell must publish its pid for the app.
+          check "chroot publishes shell pid" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'pidFile'
+          check "chroot stop signals the shell" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'fun stop\('
+          check "stopEngine stops chroot by pid" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt 'ChrootProcessLauncher\(this\)\.stop'
 
           # --- startup diagnostics ---------------------------------------------------
           check "redacted startup diagnostics" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt 'class ProcessOutputTail'
