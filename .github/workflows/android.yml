@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "3d8e2fa82837e59e7f2d76439e9e169525adf6a017fc709b49e5087c23976c85  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "26edf0e93591ce17d2bd52cde069c49e4843a5f3a4d518e2b6432c2d6aac4587  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
 
@@ -298,6 +298,8 @@ jobs:
       - name: Upload verified APK to a private draft release
         # Pull requests must never publish.
         if: github.event_name != 'pull_request'
+        permissions:
+          contents: write
         working-directory: ${{ runner.temp }}/deepseek-shell-android/app/build/outputs/apk/debug
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
