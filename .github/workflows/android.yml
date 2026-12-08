@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "88ea67ec02303c23da0a7b46368a19e43552e015a0bc1e11184010db68b1e78a  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "b642e5e9feaa3c970c6005316a04d72c8111d41832f9fd025007e94e338fa587  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
 
@@ -137,6 +137,9 @@ jobs:
           # survived "停止运行" on a real device. The shell must publish its pid for the app.
           check "chroot publishes shell pid" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'pidFile'
           check "chroot stop signals the shell" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'fun stop\('
+          # Android's sh does not run an EXIT trap on SIGTERM (verified on device), so stopping
+          # must kill DSH and unmount explicitly rather than relying on the trap.
+          check "chroot stop kills dsh explicitly" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'kill -KILL'
           check "stopEngine stops chroot by pid" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt 'ChrootProcessLauncher\(this\)\.stop'
 
           # --- startup diagnostics ---------------------------------------------------
