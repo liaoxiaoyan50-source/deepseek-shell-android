@@ -7,9 +7,13 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "app/src/main/jniLibs/arm64-v8a")
-EXPECTED = {
+# The 32-bit loader is optional: ProotProcessLauncher only sets PROOT_LOADER_32 when
+# the file is present, and a 64-bit-only payload runs 64-bit guest binaries fine.
+REQUIRED = {
     "libproot.so": ("ELF64", "AArch64"),
     "libprootloader.so": ("ELF64", "AArch64"),
+}
+OPTIONAL = {
     "libprootloader32.so": ("ELF32", "ARM"),
 }
 MIN_LOAD_ALIGNMENT = 16 * 1024
@@ -23,7 +27,9 @@ def fail(message: str) -> None:
     raise SystemExit(f"PRoot ELF verification failed: {message}")
 
 
-for filename, (expected_class, expected_machine) in EXPECTED.items():
+for filename, (expected_class, expected_machine) in {**REQUIRED, **{
+    k: v for k, v in OPTIONAL.items() if (ROOT / k).is_file()
+}}.items():
     path = ROOT / filename
     if not path.is_file() or path.stat().st_size == 0:
         fail(f"missing or empty artifact: {path}")

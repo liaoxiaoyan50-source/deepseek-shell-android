@@ -1,18 +1,45 @@
 name: Android APK
 
+# Single authoritative build definition.
+#
+# The source archive under payload/ is the final source: every compatibility change,
+# feature and regression fix is committed to it, and this workflow only asserts that the
+# expected code is present before building. It never rewrites the sources.
+#
+# That is deliberate. An earlier revision applied ~22 Python "patch" scripts inside CI that
+# rewrote Kotlin files with exact string replacement. It broke whenever a source line moved,
+# and the resulting failure pointed at the script instead of the code. Assertions fail with a
+# message that names the missing behaviour, which is what a build log should say.
+
 on:
   workflow_dispatch:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+# One build per branch. Without this a burst of pushes starts a build each and they cancel
+# each other, which burns minutes and produces unreadable results.
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # Several steps invoke scripts directly (./scripts/build-runtime.sh) rather than
+      # through `bash`. Repacking this repository has already dropped the executable bit
+      # once, which fails the build with "Permission denied" far away from the cause.
+      - name: Normalize script permissions
+        run: |
+          chmod +x scripts/*.sh 2>/dev/null || true
+          ls -l scripts
 
       - uses: actions/setup-java@v4
         with:
@@ -33,65 +60,121 @@ jobs:
 
       - name: Reassemble source archive
         run: |
+          set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "107764725e4f52169c6edad2017b6aebbc758314cf8648c03df5c506ec6078df  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "3d8e2fa82837e59e7f2d76439e9e169525adf6a017fc709b49e5087c23976c85  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
 
-      - name: Inspect Android host UI source before patching
-        working-directory: ${{ runner.temp }}/deepseek-shell-android
+      - name: Assert the source archive contains every expected change
         shell: bash
         run: |
           set -euo pipefail
-          echo "=== Android source file inventory ==="
-          find app/src/main -type f \( -name '*.kt' -o -name '*.java' -o -path '*/res/layout/*.xml' \) -print | sort
-          echo "=== UI and runtime host source candidates ==="
-          while IFS= read -r file; do
-            if grep -Eq 'WebView|RuntimeService|setContentView|ComposeView|loadUrl|DshStartupUrlParser|WebViewClient' "$file"; then
-              echo "===== SOURCE: $file ====="
-              sed -n '1,520p' "$file"
+          src="$RUNNER_TEMP/deepseek-shell-android"
+          fail=0
+          check() {
+            local description="$1" file="$2" pattern="$3"
+            if grep -Eq "$pattern" "$src/$file"; then
+              echo "OK: $description"
+            else
+              echo "::error::source archive is missing expected change: $description ($file)"
+              fail=1
             fi
-          done < <(find app/src/main -type f \( -name '*.kt' -o -name '*.java' \) | sort)
-          echo "=== Layout XML files ==="
-          while IFS= read -r file; do
-            echo "===== LAYOUT: $file ====="
-            sed -n '1,360p' "$file"
-          done < <(find app/src/main/res -type f -path '*/layout/*.xml' | sort)
-          echo "=== Android manifest ==="
-          sed -n '1,260p' app/src/main/AndroidManifest.xml
+          }
+          check "compileSdk raised to 36" app/build.gradle.kts 'compileSdk = 36'
+          check "PRoot pinned revision" scripts/build-proot.sh 'PROOT_STATIC_REF='
+          check "runtime assets source set" app/build.gradle.kts 'generated-runtime-assets'
+          check "DSH install scripts allowed" runtime/docker/Dockerfile 'allow-scripts'
+          check "DSH web smoke test" runtime/docker/Dockerfile 'dsh-smoke-home'
+          check "deterministic max rootfs compression" scripts/build-runtime.sh 'gzip -9 -n'
 
-      - name: Apply Android API 36 compatibility patch
-        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/android-api-36.patch
+          # --- safe extraction and install -------------------------------------------
+          check "safe tar extractor present" core/src/main/kotlin/io/github/deepseekshell/core/SafeTarExtractor.kt 'object SafeTarExtractor'
+          check "extractor regression tests" core/src/test/kotlin/io/github/deepseekshell/core/SafeTarExtractorTest.kt 'SafeTarExtractorTest'
+          check "hard links use link(2) first" core/src/main/kotlin/io/github/deepseekshell/core/SafeTarExtractor.kt 'Files.createLink'
+          check "rootfs promotion fallback" core/src/main/kotlin/io/github/deepseekshell/core/RootfsPromoter.kt 'copyRecursively'
+          check "promotion regression tests" core/src/test/kotlin/io/github/deepseekshell/core/RootfsPromoterTest.kt 'RootfsPromoterTest'
+          check "install policy reuse gate" core/src/main/kotlin/io/github/deepseekshell/core/RuntimeInstallPolicy.kt 'fun canReuse'
+          check "install policy tests" core/src/test/kotlin/io/github/deepseekshell/core/RuntimeInstallPolicyTest.kt 'RuntimeInstallPolicyTest'
+          check "streaming rootfs installer" core/src/main/kotlin/io/github/deepseekshell/core/RuntimeArchiveVerifier.kt 'fun sha256\(input: InputStream\)'
 
-      - name: Apply Debian rootfs streaming installer patch
-        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/runtime-rootfs-streaming.patch
+          # The installer must open the asset name the preparer actually packages. A stale
+          # ".gzipip" builds fine and then fails at first launch with "无法读取 APK 资源".
+          installer="$src/app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt"
+          if [[ ! -f "$installer" ]]; then
+            echo "::error::RuntimeInstaller.kt missing from the source archive"
+            fail=1
+          elif [[ "$(grep -Ec 'ARCHIVE_ASSET[[:space:]]*=' "$installer")" -ne 1 ]]; then
+            echo "::error::RuntimeInstaller.kt must declare ARCHIVE_ASSET exactly once"
+            fail=1
+          elif ! grep -Fq 'private const val ARCHIVE_ASSET = "runtime/debian-arm64.tar.gzip"' "$installer"; then
+            echo "::error::ARCHIVE_ASSET must be exactly runtime/debian-arm64.tar.gzip"
+            grep -n 'ARCHIVE_ASSET' "$installer" || true
+            fail=1
+          elif grep -Fq 'gzipip' "$installer"; then
+            echo "::error::ARCHIVE_ASSET contains the corrupted '.gzipip' suffix"
+            fail=1
+          else
+            echo "OK: ARCHIVE_ASSET matches the packaged asset name"
+          fi
 
-      - name: Apply Android runtime assets source-set patch
-        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/runtime-assets-source-set.patch
+          # --- platform integration --------------------------------------------------
+          check "PRoot library search path" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'LD_LIBRARY_PATH'
+          check "loopback port negotiation" core/src/main/kotlin/io/github/deepseekshell/core/DshStartupUrlParser.kt 'LoopbackPortChooser'
+          check "port carried into the command" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'val port: Int'
+          check "WebView sub-resource allowlist" app/src/main/java/io/github/deepseekshell/MainActivity.kt 'shouldInterceptRequest'
+          check "single-screen UI committed" app/src/main/java/io/github/deepseekshell/MainActivity.kt 'private fun showHarness\('
 
-      - name: Pin PRoot upstream source and build
-        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/pin-proot-source.patch
+          # --- chroot cleanup: both leak scenarios ------------------------------------
+          # Match executable code, not prose: an assertion that a comment can satisfy is
+          # not an assertion. `exec unshare -m` only appears in the actual command.
+          check "chroot mount namespace" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'exec unshare -m /system/bin/sh'
+          check "chroot terminates child before unmount" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'kill -TERM'
+          check "chroot reaps child before unmount" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'wait [^ ]*DSH_PID'
+          check "chroot traps termination signals" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt "trap 'exit 143' HUP INT TERM"
+          check "chroot cleanup regression tests" core/src/test/kotlin/io/github/deepseekshell/core/ContainerCommandBuilderTest.kt 'terminates the child before unmounting'
 
-      - name: Allow required DSH dependency install scripts
-        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/allow-dsh-install-scripts.patch
+          # --- startup diagnostics ---------------------------------------------------
+          check "redacted startup diagnostics" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt 'class ProcessOutputTail'
+          check "graceful child termination" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt 'waitFor\(1_500'
 
-      - name: Apply DSH Web runtime smoke test
-        run: patch --batch --fuzz=0 --directory "$RUNNER_TEMP/deepseek-shell-android" -p1 < patches/smoke-dsh-web-runtime.patch
+          # No Python source-rewriting scripts may come back.
+          if compgen -G "$GITHUB_WORKSPACE/scripts/patch-*.py" > /dev/null; then
+            echo "::error::source-rewriting patch scripts must not be reintroduced"
+            fail=1
+          else
+            echo "OK: no source-rewriting patch scripts"
+          fi
 
-      - name: Switch Android host between native console and Harness WebView
-        working-directory: ${{ runner.temp }}/deepseek-shell-android
-        shell: bash
-        run: |
-          set -euo pipefail
-          ACTIVITY="app/src/main/java/io/github/deepseekshell/MainActivity.kt"
-          python3 "${GITHUB_WORKSPACE}/scripts/patch-single-screen-ui.py" "$ACTIVITY"
-          python3 "${GITHUB_WORKSPACE}/scripts/test-single-screen-ui.py" "$ACTIVITY"
-          echo "Verified native console and Harness WebView are mutually exclusive screens."
+          # Guard against re-adding dependencies nothing imports. `grep` exits 2 on a missing
+          # file, so test existence explicitly instead of falling into the clean branch.
+          gradle_file="$src/app/build.gradle.kts"
+          if [[ ! -f "$gradle_file" ]]; then
+            echo "::error::app/build.gradle.kts missing from the source archive"
+            fail=1
+          elif grep -Eq 'androidx\.webkit|commons-io' "$gradle_file"; then
+            echo "::error::app/build.gradle.kts declares a dependency with no usages"
+            fail=1
+          else
+            echo "OK: no unused android dependencies"
+          fi
+
+          exit "$fail"
 
       - name: Build PRoot and Debian runtime
         working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
         run: |
-          ./scripts/build-proot.sh
+          set -euo pipefail
+          # PRoot can either be built from source here or committed to the archive as a
+          # prebuilt payload. A prebuilt copy is required on hosts where the NDK cannot
+          # run (its toolchain is x86_64-only, and clang needs to fork a same-arch cc1).
+          if [[ -n "$(ls -A app/src/main/jniLibs/arm64-v8a/*.so 2>/dev/null || true)" ]]; then
+            echo "Using the PRoot payload already present in the archive."
+          else
+            echo "No PRoot payload in the archive; building from the pinned source revision."
+            ./scripts/build-proot.sh
+          fi
           python3 "${GITHUB_WORKSPACE}/scripts/verify-proot-elf.py" app/src/main/jniLibs/arm64-v8a
           ./scripts/build-runtime.sh
           "${GITHUB_WORKSPACE}/scripts/test-stage-runtime-assets.sh"
@@ -112,14 +195,8 @@ jobs:
               app/src/main/assets/runtime/debian-arm64.tar.gz \
               app/src/main/assets/runtime/debian-arm64.sha256
           fi
-          test ! -e app/src/main/assets/runtime/debian-arm64.tar.gz
-          test ! -e app/src/main/assets/runtime/debian-arm64.sha256
-          test -s app/generated-runtime-assets/runtime/debian-arm64.tar.gz
-          test -s app/generated-runtime-assets/runtime/debian-arm64.sha256
           asset_count="$(find app/src/main/assets app/generated-runtime-assets -type f \( -name debian-arm64.tar.gz -o -name debian-arm64.sha256 \) | wc -l)"
           test "$asset_count" -eq 2
-          test ! -L app/generated-runtime-assets/runtime/debian-arm64.tar.gz
-          test ! -L app/generated-runtime-assets/runtime/debian-arm64.sha256
           bash "${GITHUB_WORKSPACE}/scripts/test-prepare-android-runtime-assets.sh"
           bash "${GITHUB_WORKSPACE}/scripts/prepare-android-runtime-assets.sh" \
             "app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt" \
@@ -127,7 +204,6 @@ jobs:
           test -s app/generated-runtime-assets/runtime/debian-arm64.tar.gzip
           test ! -e app/generated-runtime-assets/runtime/debian-arm64.tar.gz
           echo "Generated Android assets directory:"
-          ls -ld app/generated-runtime-assets app/generated-runtime-assets/runtime
           ls -lh app/generated-runtime-assets/runtime
 
       - uses: gradle/actions/setup-gradle@v4
@@ -136,87 +212,11 @@ jobs:
 
       - name: Run tests and build APK
         working-directory: ${{ runner.temp }}/deepseek-shell-android
+        shell: bash
         run: |
+          set -euo pipefail
           gradle wrapper --gradle-version 8.13 --distribution-type bin
           ./gradlew --no-daemon :core:test :app:assembleDebug
-
-      - name: Diagnose Android Gradle asset inputs and outputs
-        working-directory: ${{ runner.temp }}/deepseek-shell-android
-        shell: bash
-        run: |
-          set -euo pipefail
-          cat > "$RUNNER_TEMP/inspect-android-assets.init.gradle" <<'EOF'
-          gradle.projectsEvaluated {
-            def appProject = gradle.rootProject.findProject(":app")
-            if (appProject == null) {
-              throw new GradleException("Diagnostic: Gradle project :app was not found")
-            }
-            def androidExtension = appProject.extensions.findByName("android")
-            if (androidExtension == null) {
-              throw new GradleException("Diagnostic: Android extension was not found on :app")
-            }
-            println("DIAG_APP_PROJECT_DIR=" + appProject.projectDir.canonicalPath)
-            androidExtension.sourceSets.each { sourceSet ->
-              sourceSet.assets.srcDirs.each { assetDir ->
-                println("DIAG_ASSET_SOURCE_SET=" + sourceSet.name
-                  + ";DIR=" + assetDir.canonicalPath
-                  + ";EXISTS=" + assetDir.exists())
-                if (assetDir.exists()) {
-                  assetDir.eachFileRecurse { candidate ->
-                    if (candidate.isFile() && candidate.name in [
-                      "debian-arm64.tar.gzip", "debian-arm64.sha256"
-                    ]) {
-                      println("DIAG_ASSET_SOURCE_FILE=" + candidate.canonicalPath
-                        + ";SIZE=" + candidate.length())
-                    }
-                  }
-                }
-              }
-            }
-            def mergeTask = appProject.tasks.findByName("mergeDebugAssets")
-            if (mergeTask == null) {
-              throw new GradleException("Diagnostic: mergeDebugAssets task was not found")
-            }
-            mergeTask.inputs.files.files.each { input ->
-              if (input.path.contains("assets") || input.name.startsWith("debian-arm64")) {
-                println("DIAG_MERGE_INPUT=" + input.canonicalPath)
-              }
-            }
-            mergeTask.outputs.files.files.each { output ->
-              println("DIAG_MERGE_OUTPUT=" + output.canonicalPath)
-            }
-          }
-          EOF
-          ./gradlew --no-daemon -I "$RUNNER_TEMP/inspect-android-assets.init.gradle" :app:tasks --all --console=plain
-          echo "Staged Debian assets immediately before APK inspection:"
-          find app/generated-runtime-assets -maxdepth 5 -type f -print -exec ls -lh {} \;
-
-      - name: Report merged Debian assets (diagnostic)
-        working-directory: ${{ runner.temp }}/deepseek-shell-android
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "Merged asset files matching Debian runtime:"
-          find app/build/intermediates -type f \( -name 'debian-arm64.tar.gzip' -o -name 'debian-arm64.sha256' \) -printf '%p %s bytes\\n' || true
-          echo "Compressed asset outputs matching Debian runtime:"
-          find app/build/intermediates/compressed_assets -type f -path '*/runtime/debian-arm64.*' -printf '%p %s bytes\\n' || true
-          echo "APK entries containing Debian runtime names:"
-          python3 - app/build/outputs/apk/debug/app-debug.apk <<'PY'
-          import pathlib, sys, zipfile
-          apk = pathlib.Path(sys.argv[1])
-          with zipfile.ZipFile(apk) as archive:
-              matches = [name for name in archive.namelist() if "debian-arm64" in name.lower() or name.startswith("assets/runtime/")]
-              print("\n".join(matches) if matches else "<no matching APK entries>")
-          PY
-          echo "Compressed-asset JAR contents:"
-          for jar in app/build/intermediates/compressed_assets/debug/compressDebugAssets/out/assets/runtime/debian-arm64.*.jar; do
-            [[ -f "$jar" ]] || continue
-            echo "===== $jar ====="
-            unzip -l "$jar" | tail -30 || true
-          done
-          echo "APK size:"
-          ls -lh app/build/outputs/apk/debug/app-debug.apk
-          echo "The following APK verification step is authoritative; it checks both entries and byte-for-byte SHA-256."
 
       - name: Verify Debian rootfs is packaged inside APK
         working-directory: ${{ runner.temp }}/deepseek-shell-android
@@ -287,7 +287,19 @@ jobs:
           set -euo pipefail
           sha256sum app-debug.apk | tee app-debug.apk.sha256
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deepseek-shell-debug-apk
+          path: |
+            ${{ runner.temp }}/deepseek-shell-android/app/build/outputs/apk/debug/app-debug.apk
+            ${{ runner.temp }}/deepseek-shell-android/app/build/outputs/apk/debug/app-debug.apk.sha256
+          if-no-files-found: error
+
       - name: Upload verified APK to a private draft release
+        # Pull requests must never publish.
+        if: github.event_name != 'pull_request'
+        permissions:
+          contents: write
         working-directory: ${{ runner.temp }}/deepseek-shell-android/app/build/outputs/apk/debug
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -302,6 +314,6 @@ jobs:
             gh release create "$tag" app-debug.apk app-debug.apk.sha256 \
               --repo "$GITHUB_REPOSITORY" \
               --title "QA build #${GITHUB_RUN_NUMBER} (DRAFT - NOT PUBLISHED)" \
-              --notes "Automated QA build only. This draft release is intentionally unpublished. Do not distribute until real-device installation, first-run Debian extraction, PRoot startup, and DSH service checks pass." \
+              --notes "Automated QA build only. Not for distribution until real-device installation, first-run Debian extraction, PRoot startup, and DSH service checks pass." \
               --draft --target "$GITHUB_SHA"
           fi

@@ -14,7 +14,10 @@ ln -s "$WORK/rootfs.real" "$REAL_RUNTIME/debian-arm64.tar.gz"
 ln -s "$WORK/hash.real" "$REAL_RUNTIME/debian-arm64.sha256"
 ln -s "$REAL_RUNTIME" "$ASSETS_ROOT/runtime"
 
-"$SCRIPT_DIR/stage-runtime-assets.sh" "$ASSETS_ROOT/runtime" "$ASSETS_ROOT"
+# Run through `bash` rather than executing directly: repacking this repository has
+# already dropped the executable bit once, and a direct exec then fails with
+# "Permission denied" instead of running the test.
+bash "$SCRIPT_DIR/stage-runtime-assets.sh" "$ASSETS_ROOT/runtime" "$ASSETS_ROOT"
 
 test -d "$ASSETS_ROOT/runtime"
 test ! -L "$ASSETS_ROOT/runtime"
