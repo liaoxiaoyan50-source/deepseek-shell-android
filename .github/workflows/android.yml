@@ -204,7 +204,7 @@ jobs:
             directory_totals="$RUNNER_TEMP/rootfs-directory-totals.txt"
             tar -tvzf "$rootfs_archive" | awk '
               { size=$3; path=$6; sub(/^\.\//,"",path); split(path,a,"/"); key=a[1] "/" a[2]; total[key]+=size }
-              END { for (key in total) printf "%15.0f %s\n",total[key],key }
+              END { for (key in total) printf "%15.0f %s\\n",total[key],key }
             ' | sort -nr > "$directory_totals"
             sed -n '1,40p' "$directory_totals"
           fi
