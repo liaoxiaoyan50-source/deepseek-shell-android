@@ -197,12 +197,16 @@ jobs:
           rootfs_archive="$(find app/src/main/assets/runtime -maxdepth 1 -type f -name 'debian-arm64.tar.gz' -print -quit)"
           if [[ -n "$rootfs_archive" ]]; then
             echo "Largest files in Debian tar (uncompressed sizes):"
-            tar -tvzf "$rootfs_archive" | awk '{print $3 " " $6}' | sort -nr | head -n 80
+            largest_file_list="$RUNNER_TEMP/rootfs-largest-files.txt"
+            tar -tvzf "$rootfs_archive" | awk '{print $3 " " $6}' | sort -nr > "$largest_file_list"
+            sed -n '1,80p' "$largest_file_list"
             echo "Top-level directory totals (approximate file-entry bytes):"
+            directory_totals="$RUNNER_TEMP/rootfs-directory-totals.txt"
             tar -tvzf "$rootfs_archive" | awk '
               { size=$3; path=$6; sub(/^\.\//,"",path); split(path,a,"/"); key=a[1] "/" a[2]; total[key]+=size }
               END { for (key in total) printf "%15.0f %s\\n",total[key],key }
-            ' | sort -nr | head -n 40
+            ' | sort -nr > "$directory_totals"
+            sed -n '1,40p' "$directory_totals"
           fi
           for f in \
             app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt \
@@ -212,6 +216,14 @@ jobs:
             echo "========== SOURCE: $f =========="
             sed -n '1,300p' "$f"
           done
+
+          # Strip only build residue from the embedded Debian tar while preserving runtime
+          # binaries, native modules, tar ownership/modes, symlinks and hard links.
+          python3 "${GITHUB_WORKSPACE}/scripts/test-slim-runtime-archive.py"
+          python3 "${GITHUB_WORKSPACE}/scripts/slim-runtime-archive.py" \
+            "app/src/main/assets/runtime/debian-arm64.tar.gz" \
+            "app/src/main/assets/runtime/debian-arm64.sha256"
+
           "${GITHUB_WORKSPACE}/scripts/test-stage-runtime-assets.sh"
           # Stage the generated payload into an explicit Android Gradle assets source set.
           "${GITHUB_WORKSPACE}/scripts/stage-runtime-assets.sh" \
