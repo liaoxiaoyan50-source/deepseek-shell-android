@@ -185,6 +185,33 @@ jobs:
           fi
           python3 "${GITHUB_WORKSPACE}/scripts/verify-proot-elf.py" app/src/main/jniLibs/arm64-v8a
           ./scripts/build-runtime.sh
+
+          # Temporary engineering audit: expose the actual Debian payload contributors and
+          # first-launch implementation before changing either. This remains in the PR logs.
+          echo "========== RUNTIME BUILD SCRIPT =========="
+          sed -n '1,260p' scripts/build-runtime.sh
+          echo "========== RUNTIME DOCKERFILE =========="
+          sed -n '1,320p' runtime/docker/Dockerfile
+          echo "========== ROOTFS ARCHIVE =========="
+          ls -lh app/src/main/assets/runtime/
+          rootfs_archive="$(find app/src/main/assets/runtime -maxdepth 1 -type f -name 'debian-arm64.tar.gz' -print -quit)"
+          if [[ -n "$rootfs_archive" ]]; then
+            echo "Largest files in Debian tar (uncompressed sizes):"
+            tar -tvzf "$rootfs_archive" | awk '{print $3 " " $6}' | sort -nr | head -n 80
+            echo "Top-level directory totals (approximate file-entry bytes):"
+            tar -tvzf "$rootfs_archive" | awk '
+              { size=$3; path=$6; sub(/^\.\//,"",path); split(path,a,"/"); key=a[1] "/" a[2]; total[key]+=size }
+              END { for (key in total) printf "%15.0f %s\\n",total[key],key }
+            ' | sort -nr | head -n 40
+          fi
+          for f in \
+            app/src/main/java/io/github/deepseekshell/runtime/RuntimeInstaller.kt \
+            app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt \
+            core/src/main/kotlin/io/github/deepseekshell/core/RuntimeInstallPolicy.kt \
+            core/src/main/kotlin/io/github/deepseekshell/core/RuntimeArchiveVerifier.kt; do
+            echo "========== SOURCE: $f =========="
+            sed -n '1,300p' "$f"
+          done
           "${GITHUB_WORKSPACE}/scripts/test-stage-runtime-assets.sh"
           # Stage the generated payload into an explicit Android Gradle assets source set.
           "${GITHUB_WORKSPACE}/scripts/stage-runtime-assets.sh" \
