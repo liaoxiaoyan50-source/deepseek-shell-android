@@ -28,6 +28,7 @@ REMOVE_TREES = (
 )
 NODE_MODULES_ROOT = "usr/lib/node_modules/"
 REMOVE_NODE_SUFFIXES = (".ts", ".map", ".d.ts", ".d.mts", ".d.cts", ".md", ".pdb")
+PRESERVE_TREE_DIRECTORIES = {"var/cache/apt", "var/cache/debconf", "var/lib/apt/lists", "var/log", "tmp", "usr/share/doc", "usr/share/man", "usr/share/info"}
 REQUIRED_ENTRIES = ("usr/bin/node", "usr/bin/dsh", "bin/sh", "etc/passwd")
 
 
@@ -42,11 +43,14 @@ def normalized_name(name: str) -> str:
     return "" if normalized == "." else normalized
 
 
-def should_remove(name: str) -> bool:
+def should_remove(name: str, is_directory: bool = False) -> bool:
     if not name:
         return False
-    if any(name == tree or name.startswith(tree + "/") for tree in REMOVE_TREES):
-        return True
+    for tree in REMOVE_TREES:
+        if name == tree:
+            return not (is_directory and tree in PRESERVE_TREE_DIRECTORIES)
+        if name.startswith(tree + "/"):
+            return True
     if name.startswith(NODE_MODULES_ROOT) and name.endswith(REMOVE_NODE_SUFFIXES):
         return True
     return False
@@ -85,7 +89,7 @@ def prune_archive(archive_path: Path, sha_path: Path) -> None:
                         ) as output_tar:
                             for member in source_tar:
                                 name = normalized_name(member.name)
-                                if should_remove(name):
+                                if should_remove(name, member.isdir()):
                                     removed_entries += 1
                                     removed_logical_bytes += max(member.size, 0)
                                     continue
