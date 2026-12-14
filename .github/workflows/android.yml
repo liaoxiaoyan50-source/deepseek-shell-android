@@ -31,7 +31,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # Several steps invoke scripts directly (./scripts/build-runtime.sh) rather than
       # through `bash`. Repacking this repository has already dropped the executable bit
@@ -41,12 +41,12 @@ jobs:
           chmod +x scripts/*.sh 2>/dev/null || true
           ls -l scripts
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: ''
 
@@ -55,8 +55,8 @@ jobs:
           sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
 
       - name: Reassemble source archive
         run: |
@@ -204,7 +204,7 @@ jobs:
             directory_totals="$RUNNER_TEMP/rootfs-directory-totals.txt"
             tar -tvzf "$rootfs_archive" | awk '
               { size=$3; path=$6; sub(/^\.\//,"",path); split(path,a,"/"); key=a[1] "/" a[2]; total[key]+=size }
-              END { for (key in total) printf "%15.0f %s\\n",total[key],key }
+              END { for (key in total) printf "%15.0f %s\n",total[key],key }
             ' | sort -nr > "$directory_totals"
             sed -n '1,40p' "$directory_totals"
           fi
@@ -253,7 +253,7 @@ jobs:
           echo "Generated Android assets directory:"
           ls -lh app/generated-runtime-assets/runtime
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.13'
 
@@ -334,7 +334,7 @@ jobs:
           set -euo pipefail
           sha256sum app-debug.apk | tee app-debug.apk.sha256
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: deepseek-shell-debug-apk
           path: |
