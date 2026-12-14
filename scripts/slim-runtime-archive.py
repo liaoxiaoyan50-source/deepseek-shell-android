@@ -29,7 +29,19 @@ REMOVE_TREES = (
 NODE_MODULES_ROOT = "usr/lib/node_modules/"
 REMOVE_NODE_SUFFIXES = (".ts", ".map", ".d.ts", ".d.mts", ".d.cts", ".md", ".pdb")
 PRESERVE_TREE_DIRECTORIES = {"var/cache/apt", "var/cache/debconf", "var/lib/apt/lists", "var/log", "tmp", "usr/share/doc", "usr/share/man", "usr/share/info"}
-REQUIRED_ENTRIES = ("usr/bin/node", "usr/bin/dsh", "bin/sh", "etc/passwd")
+
+# Each tuple lists acceptable archive paths for one required capability; a capability is
+# satisfied when ANY of its alternatives survives. Debian bookworm is usr-merged
+# (/bin -> usr/bin), so `docker export` emits `usr/bin/sh`, never `bin/sh`. Matching on one
+# literal path made the real archive fail the guard even though the shell was present, so
+# each capability accepts every path it is legitimately produced under.
+REQUIRED_GROUPS = (
+    ("usr/bin/sh", "bin/sh", "usr/bin/dash", "bin/dash"),
+    ("usr/bin/node", "usr/local/bin/node"),
+    ("usr/bin/dsh", "usr/local/bin/dsh"),
+    ("etc/passwd",),
+)
+_ALL_REQUIRED = {name for group in REQUIRED_GROUPS for name in group}
 
 
 def normalized_name(name: str) -> str:
@@ -94,7 +106,7 @@ def prune_archive(archive_path: Path, sha_path: Path) -> None:
                                     removed_logical_bytes += max(member.size, 0)
                                     continue
 
-                                if name in REQUIRED_ENTRIES:
+                                if name in _ALL_REQUIRED:
                                     retained_required.add(name)
 
                                 if member.isfile():
@@ -107,10 +119,15 @@ def prune_archive(archive_path: Path, sha_path: Path) -> None:
                                     # Preserve directory, symlink, hard-link and device metadata.
                                     output_tar.addfile(member)
 
-        missing = sorted(set(REQUIRED_ENTRIES) - retained_required)
+        # A capability is present when any of its accepted paths survived.
+        missing = [
+            " | ".join(group)
+            for group in REQUIRED_GROUPS
+            if not (set(group) & retained_required)
+        ]
         if missing:
             raise ValueError(
-                "slimming would produce an unusable rootfs; missing: " + ", ".join(missing)
+                "slimming would produce an unusable rootfs; missing one of: " + "; ".join(missing)
             )
 
         # Fully decompress once to verify the gzip trailer/CRC before replacing the original.

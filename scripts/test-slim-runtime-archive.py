@@ -39,7 +39,21 @@ def add_link(archive, name, linkname, kind):
     archive.addfile(info)
 
 
-def main():
+def run_slim(archive_path, sha_path):
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(archive_path), str(sha_path)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise SystemExit(f"prune command failed: {result.stderr}")
+    return result
+
+
+def test_full_archive():
+    """Build residue, native modules and hard links are pruned/preserved correctly,
+    with the required runtime entries present under their flat (non-usr-merged) paths."""
     with tempfile.TemporaryDirectory() as tmp:
         root = pathlib.Path(tmp)
         archive_path = root / "debian-arm64.tar.gz"
@@ -75,14 +89,7 @@ def main():
                     add_file(tar, "usr/share/doc/pkg/copyright", b"copyright")
         sha_path.write_text("old digest\n", encoding="ascii")
 
-        result = subprocess.run(
-            [sys.executable, str(SCRIPT), str(archive_path), str(sha_path)],
-            text=True,
-            capture_output=True,
-            check=False,
-        )
-        if result.returncode != 0:
-            raise SystemExit(f"prune command failed: {result.stderr}")
+        result = run_slim(archive_path, sha_path)
 
         with tarfile.open(archive_path, "r:gz") as tar:
             members = {member.name: member for member in tar.getmembers()}
@@ -130,7 +137,66 @@ def main():
         expected = hashlib.sha256(archive_path.read_bytes()).hexdigest()
         assert sha_path.read_text(encoding="ascii").strip() == expected, "SHA-256 sidecar not refreshed"
         print(result.stdout.strip())
-        print("slim runtime archive tests passed")
+
+
+def test_usrmerge_archive():
+    """Debian bookworm is usr-merged: /bin is a symlink to usr/bin and the shell is
+    usr/bin/sh, so `docker export` never emits a literal `bin/sh`. The guard must accept
+    usr/bin/sh and still prune build residue and refresh the sidecar."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        archive_path = root / "debian-arm64.tar.gz"
+        sha_path = root / "debian-arm64.sha256"
+        with archive_path.open("wb") as raw:
+            with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=9, mtime=0) as gz:
+                with tarfile.open(fileobj=gz, mode="w|", format=tarfile.PAX_FORMAT) as tar:
+                    # usr-merge top-level symlinks, exactly as `docker export` produces them.
+                    add_link(tar, "bin", "usr/bin", tarfile.SYMTYPE)
+                    add_link(tar, "sbin", "usr/sbin", tarfile.SYMTYPE)
+                    add_link(tar, "lib", "usr/lib", tarfile.SYMTYPE)
+                    add_dir(tar, "usr")
+                    add_dir(tar, "usr/bin")
+                    add_file(tar, "usr/bin/node", b"node-binary", 0o755)
+                    add_link(tar, "usr/bin/sh", "dash", tarfile.SYMTYPE)
+                    add_file(tar, "usr/bin/dash", b"dash-binary", 0o755)
+                    add_link(
+                        tar,
+                        "usr/bin/dsh",
+                        "../lib/node_modules/@deepseek-ai/dsh/bin/dsh.js",
+                        tarfile.SYMTYPE,
+                    )
+                    add_file(tar, "usr/lib/node_modules/@deepseek-ai/dsh/bin/dsh.js", b"dsh")
+                    add_dir(tar, "etc")
+                    add_file(tar, "etc/passwd", b"root:x:0:0:root:/root:/bin/sh\n")
+                    add_dir(tar, "tmp", 0o1777)
+                    add_file(tar, "tmp/scratch", b"temporary")
+                    add_dir(tar, "var/log")
+                    add_file(tar, "var/log/app.log", b"log")
+        sha_path.write_text("old digest\n", encoding="ascii")
+
+        result = run_slim(archive_path, sha_path)
+
+        with tarfile.open(archive_path, "r:gz") as tar:
+            members = {member.name: member for member in tar.getmembers()}
+            names = set(members)
+            for entry in ("usr/bin/node", "usr/bin/sh", "usr/bin/dsh", "etc/passwd"):
+                assert entry in names, f"required runtime entry missing: {entry}"
+            assert members["bin"].issym() and members["bin"].linkname == "usr/bin", "usr-merge /bin symlink changed"
+            assert members["usr/bin/sh"].issym() and members["usr/bin/sh"].linkname == "dash", "shell symlink changed"
+            assert "tmp/scratch" not in names, "temporary contents retained"
+            assert members["tmp"].isdir() and members["tmp"].mode == 0o1777, "/tmp directory or sticky bit removed"
+            assert members["var/log"].isdir(), "/var/log directory removed"
+            assert "var/log/app.log" not in names, "log residue retained"
+
+        expected = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+        assert sha_path.read_text(encoding="ascii").strip() == expected, "SHA-256 sidecar not refreshed"
+        print(result.stdout.strip())
+
+
+def main():
+    test_full_archive()
+    test_usrmerge_archive()
+    print("slim runtime archive tests passed")
 
 
 if __name__ == "__main__":
