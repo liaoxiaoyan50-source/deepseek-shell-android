@@ -20,6 +20,15 @@ def add_file(archive, name, payload=b"x", mode=0o644):
     archive.addfile(info, io.BytesIO(payload))
 
 
+def add_dir(archive, name, mode=0o755):
+    info = tarfile.TarInfo(name.rstrip("/") + "/")
+    info.type = tarfile.DIRTYPE
+    info.mode = mode
+    info.uid = 0
+    info.gid = 0
+    archive.addfile(info)
+
+
 def add_link(archive, name, linkname, kind):
     info = tarfile.TarInfo(name)
     info.type = kind
@@ -56,6 +65,9 @@ def main():
                     add_file(tar, "usr/lib/node_modules/demo/native.pdb", b"windows symbols")
                     add_file(tar, "usr/lib/node_modules/demo/assets/office.wasm", b"wasm-data")
                     add_file(tar, "usr/bin/aarch64-linux-gnu-g++-12", b"compiler", 0o755)
+                    add_dir(tar, "tmp", 0o1777)
+                    add_file(tar, "tmp/scratch", b"temporary")
+                    add_dir(tar, "var/log")
                     add_file(tar, "var/cache/apt/pkgcache.bin", b"apt-cache")
                     add_file(tar, "var/lib/apt/lists/debian_Packages", b"apt-lists")
                     add_file(tar, "var/log/app.log", b"log")
@@ -87,6 +99,9 @@ def main():
             assert members["etc/passwd-copy"].islnk(), "hard-link type changed"
             assert members["etc/passwd-copy"].linkname == "etc/passwd", "hard-link target changed"
             assert members["etc/passwd"].uid == 0, "root ownership changed"
+            assert members["tmp"].isdir() and members["tmp"].mode == 0o1777, "/tmp directory or sticky bit removed"
+            assert "tmp/scratch" not in names, "temporary contents retained"
+            assert members["var/log"].isdir(), "/var/log directory removed"
             assert members["usr/bin/node"].mode == 0o755, "executable mode changed"
 
             keep_entries = (
