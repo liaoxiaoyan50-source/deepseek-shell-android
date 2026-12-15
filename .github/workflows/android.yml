@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "b642e5e9feaa3c970c6005316a04d72c8111d41832f9fd025007e94e338fa587  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "aadc36132b81165f2c33933362e2cccb90909937daffc0afa0e2bcdba9796911  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
 
@@ -124,6 +124,11 @@ jobs:
           check "port carried into the command" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'val port: Int'
           check "WebView sub-resource allowlist" app/src/main/java/io/github/deepseekshell/MainActivity.kt 'shouldInterceptRequest'
           check "single-screen UI committed" app/src/main/java/io/github/deepseekshell/MainActivity.kt 'private fun showHarness\('
+          # Shared-storage (/sdcard) binding must be present in both backends and permission-gated.
+          check "shared storage field" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'val sharedStorage'
+          check "proot binds shared storage" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt ':/sdcard'
+          check "chroot mounts shared storage" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'ROOT/sdcard'
+          check "storage permission requested" app/src/main/java/io/github/deepseekshell/MainActivity.kt 'ensureStoragePermission'
 
           # --- chroot cleanup: both leak scenarios ------------------------------------
           # Match executable code, not prose: an assertion that a comment can satisfy is
