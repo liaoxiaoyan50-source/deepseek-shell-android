@@ -169,6 +169,19 @@ jobs:
 
           exit "$fail"
 
+      # The DSH UI ships a width=device-width viewport, but the host WebView keeps its
+      # default built-in zoom, so a stray two-finger touch rescales the whole page. Pin
+      # the WebView to no pinch/double-tap zoom before compiling. The patch is idempotent,
+      # anchor-pinned, and fails loudly if the anchor moved - never a silent no-op.
+      - name: Disable WebView pinch zoom in sources
+        shell: bash
+        working-directory: ${{ runner.temp }}/deepseek-shell-android
+        run: |
+          set -euo pipefail
+          python3 "${GITHUB_WORKSPACE}/scripts/apply-webview-nozoom.py" \
+            "app/src/main/java/io/github/deepseekshell/MainActivity.kt"
+          grep -Fq 'setSupportZoom(false)' "app/src/main/java/io/github/deepseekshell/MainActivity.kt"
+
       - name: Build PRoot and Debian runtime
         working-directory: ${{ runner.temp }}/deepseek-shell-android
         shell: bash
