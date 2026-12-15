@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "aadc36132b81165f2c33933362e2cccb90909937daffc0afa0e2bcdba9796911  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "3462ac774e64726695d017172c046cb0a224023985fb6cf4cb4fbe7097213ba2  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
 
@@ -132,8 +132,17 @@ jobs:
 
           # --- chroot cleanup: both leak scenarios ------------------------------------
           # Match executable code, not prose: an assertion that a comment can satisfy is
-          # not an assertion. `exec unshare -m` only appears in the actual command.
-          check "chroot mount namespace" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'exec unshare -m /system/bin/sh'
+          # not an assertion. The wrapper now prefers BusyBox's unshare with a private
+          # propagation, and falls back to the system unshare / plain shell.
+          check "chroot mount namespace" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'unshare -m --propagation private'
+          check "chroot busybox discovery" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt '/data/adb/ksu/bin/busybox'
+          check "chroot busybox capability probe" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'chroot / true'
+          check "chroot stop verifies pid identity" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'DSH_HOME='
+          check "chroot stop unmounts fallback mounts" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'mountinfo'
+          check "chroot fresh procfs" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'MNT -t proc proc'
+          check "chroot recursive dev bind" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'MNT -o rbind /dev'
+          check "chroot clean guest environment" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt '/usr/bin/env -i HOME=/root'
+          check "chroot rootfs preflight" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'usr/bin/node'
           check "chroot terminates child before unmount" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'kill -TERM'
           check "chroot reaps child before unmount" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'wait [^ ]*DSH_PID'
           check "chroot traps termination signals" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt "trap 'exit 143' HUP INT TERM"
@@ -142,8 +151,9 @@ jobs:
           # survived "停止运行" on a real device. The shell must publish its pid for the app.
           check "chroot publishes shell pid" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'pidFile'
           check "chroot stop signals the shell" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'fun stop\('
-          # Android's sh does not run an EXIT trap on SIGTERM (verified on device), so stopping
-          # must kill DSH and unmount explicitly rather than relying on the trap.
+          # The shell runs inside unshare -m, so stop() cannot unmount from its own namespace;
+          # it kills the recorded shell's whole process tree and the kernel drops the namespace.
+          check "chroot stop kills the process tree" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'kill_tree'
           check "chroot stop kills dsh explicitly" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'kill -KILL'
           check "stopEngine stops chroot by pid" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt 'ChrootProcessLauncher\(this\)\.stop'
 
