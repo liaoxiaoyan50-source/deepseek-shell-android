@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "5a9e6188118368673a672214c5892f0f297ee8b048ac4887e9e69473e1a491b9  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "c1379eade1bcf533e48247752256f33f7cd4a7bc809dcaf4b2d8125a86ebfa57  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
 
