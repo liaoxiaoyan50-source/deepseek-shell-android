@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "6e2f39a622be85eaf9168d5bd6c0520be291ca008c3d014e134272d25c1e871c  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "5a9e6188118368673a672214c5892f0f297ee8b048ac4887e9e69473e1a491b9  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
 
@@ -154,6 +154,7 @@ jobs:
           # The shell runs inside unshare -m, so stop() cannot unmount from its own namespace;
           # it kills the recorded shell's whole process tree and the kernel drops the namespace.
           check "chroot stop kills the process tree" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'kill_tree'
+          check "chroot stop sweeps orphans when pid file is lost" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'sweepOrphanWrappers'
           check "chroot stop kills dsh explicitly" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'kill -KILL'
           check "stopEngine stops chroot by pid" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt 'ChrootProcessLauncher\(this\)\.stop'
 
