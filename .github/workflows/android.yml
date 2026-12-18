@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "c1379eade1bcf533e48247752256f33f7cd4a7bc809dcaf4b2d8125a86ebfa57  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "93ba1a22e9e0edb047426a524f05f004526d5453e87fc92ba5c7769e483dd4db  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
 
@@ -87,6 +87,7 @@ jobs:
           check "DSH install scripts allowed" runtime/docker/Dockerfile 'allow-scripts'
           check "DSH web smoke test" runtime/docker/Dockerfile 'dsh-smoke-home'
           check "deterministic max rootfs compression" scripts/build-runtime.sh 'gzip -9 -n'
+          check "rootfs slimming in build pipeline" scripts/build-runtime.sh 'slim-rootfs-stream.py'
 
           # --- safe extraction and install -------------------------------------------
           check "safe tar extractor present" core/src/main/kotlin/io/github/deepseekshell/core/SafeTarExtractor.kt 'object SafeTarExtractor'
