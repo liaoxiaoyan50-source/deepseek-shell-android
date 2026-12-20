@@ -62,9 +62,11 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "defc43be6d63d51415bc14febb2e962755c0fe8b5139331ecf7adcae6adf83dc  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "1122af8a0097c70e0e4abcf53acc4e108f5c684fd40e7bebc877bf3143da82ae  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
+          # Repacking from /sdcard (fuse) drops executable bits; keep CI robust.
+          chmod +x "$RUNNER_TEMP/deepseek-shell-android/scripts/"*.sh 2>/dev/null || true
 
       - name: Assert the source archive contains every expected change
         shell: bash
@@ -82,7 +84,23 @@ jobs:
             fi
           }
           check "compileSdk raised to 36" app/build.gradle.kts 'compileSdk = 36'
-          check "PRoot pinned revision" scripts/build-proot.sh 'PROOT_STATIC_REF='
+          check "PRoot Termux package pinned" scripts/build-proot.sh 'proot_5.1.107.105_aarch64.deb'
+          check "PRoot Termux checksum pinned" scripts/build-proot.sh 'da329490a50b9708d3be17357013cb3cd1c20b84c1849b51d437cb19ea2b1439'
+          check "libtalloc Termux package pinned" scripts/build-proot.sh 'libtalloc_2.6.0_aarch64.deb'
+          check "PRoot GPL notice present" THIRD_PARTY_NOTICES.md 'Termux.*5\.1\.107\.105'
+          check "libtalloc runtime copy" app/src/main/java/io/github/deepseekshell/runtime/ProotProcessLauncher.kt 'cacheDir.*proot-libs'
+          check "libtalloc shipped as .so" scripts/build-proot.sh 'JNI_DIR/libtalloc\.so'
+          check "node compile cache wired" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'NODE_COMPILE_CACHE=/root/.dsh/compile-cache'
+          check "prewarm class present" app/src/main/java/io/github/deepseekshell/runtime/RuntimePrewarm.kt 'object RuntimePrewarm'
+          check "prewarm readset asset present" app/src/main/assets/dsh-readset.txt 'usr/lib/node_modules'
+          check "prewarm triggered on app open" app/src/main/java/io/github/deepseekshell/MainActivity.kt 'RuntimePrewarm\.prewarmOnce'
+          check "PRoot GPL license text present" THIRD_PARTY_PROOT_LICENSE.txt 'GNU GENERAL PUBLIC LICENSE'
+          check "libtalloc LGPL license text present" THIRD_PARTY_TALLOC_LICENSE.txt 'GNU LESSER GENERAL PUBLIC LICENSE'
+          for deb in \
+            "da329490a50b9708d3be17357013cb3cd1c20b84c1849b51d437cb19ea2b1439  $src/runtime/proot-debs/proot_5.1.107.105_aarch64.deb" \
+            "9e1a28ccd53d96cf3f45ee51275f006f642cada4ee551dc38a1a96d4978d753d  $src/runtime/proot-debs/libtalloc_2.6.0_aarch64.deb"; do
+            echo "$deb" | sha256sum --check --status || { echo "::error::vendored deb missing or checksum mismatch: $deb"; fail=1; }
+          done
           check "runtime assets source set" app/build.gradle.kts 'generated-runtime-assets'
           check "DSH install scripts allowed" runtime/docker/Dockerfile 'allow-scripts'
           check "DSH web smoke test" runtime/docker/Dockerfile 'dsh-smoke-home'
@@ -208,12 +226,9 @@ jobs:
           # PRoot can either be built from source here or committed to the archive as a
           # prebuilt payload. A prebuilt copy is required on hosts where the NDK cannot
           # run (its toolchain is x86_64-only, and clang needs to fork a same-arch cc1).
-          if [[ -n "$(ls -A app/src/main/jniLibs/arm64-v8a/*.so 2>/dev/null || true)" ]]; then
-            echo "Using the PRoot payload already present in the archive."
-          else
-            echo "No PRoot payload in the archive; building from the pinned source revision."
-            ./scripts/build-proot.sh
-          fi
+          # The Termux PRoot payload is the authoritative binary payload: the script
+          # downloads pinned debs, verifies SHA-256, and refreshes jniLibs deterministically.
+          ./scripts/build-proot.sh
           python3 "${GITHUB_WORKSPACE}/scripts/verify-proot-elf.py" app/src/main/jniLibs/arm64-v8a
           ./scripts/build-runtime.sh
           "${GITHUB_WORKSPACE}/scripts/test-stage-runtime-assets.sh"
