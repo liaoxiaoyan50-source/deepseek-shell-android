@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "1122af8a0097c70e0e4abcf53acc4e108f5c684fd40e7bebc877bf3143da82ae  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "7fc49a05dd6092cfbcfebf6b330cbf4b345d78f4fc96ddad5f2692a902ad9748  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
           # Repacking from /sdcard (fuse) drops executable bits; keep CI robust.
@@ -93,6 +93,9 @@ jobs:
           check "node compile cache wired" core/src/main/kotlin/io/github/deepseekshell/core/ContainerCommandBuilder.kt 'NODE_COMPILE_CACHE=/root/.dsh/compile-cache'
           check "prewarm class present" app/src/main/java/io/github/deepseekshell/runtime/RuntimePrewarm.kt 'object RuntimePrewarm'
           check "prewarm readset asset present" app/src/main/assets/dsh-readset.txt 'usr/lib/node_modules'
+          check "prewarm readset covers node binary" app/src/main/assets/dsh-readset.txt '^usr/bin/node$'
+          check "prewarm readset covers package.json" app/src/main/assets/dsh-readset.txt '/package\.json$'
+          check "prewarm readset covers native modules" app/src/main/assets/dsh-readset.txt '\.node$'
           check "prewarm triggered on app open" app/src/main/java/io/github/deepseekshell/MainActivity.kt 'RuntimePrewarm\.prewarmOnce'
           check "PRoot GPL license text present" THIRD_PARTY_PROOT_LICENSE.txt 'GNU GENERAL PUBLIC LICENSE'
           check "libtalloc LGPL license text present" THIRD_PARTY_TALLOC_LICENSE.txt 'GNU LESSER GENERAL PUBLIC LICENSE'
@@ -112,6 +115,13 @@ jobs:
           check "extractor regression tests" core/src/test/kotlin/io/github/deepseekshell/core/SafeTarExtractorTest.kt 'SafeTarExtractorTest'
           check "hard links use link(2) first" core/src/main/kotlin/io/github/deepseekshell/core/SafeTarExtractor.kt 'Files.createLink'
           check "rootfs promotion fallback" core/src/main/kotlin/io/github/deepseekshell/core/RootfsPromoter.kt 'copyRecursively'
+          check "rootfs clear falls back to rename" core/src/main/kotlin/io/github/deepseekshell/core/RootfsPromoter.kt 'old-\$\{timestamp\(\)\}'
+          check "rootfs clear fallback test" core/src/test/kotlin/io/github/deepseekshell/core/RootfsPromoterTest.kt 'moves an undeletable tree aside'
+          check "fixed debug signing key" app/build.gradle.kts 'storeFile = file\("debug\.keystore"\)'
+          if [[ ! -s "$src/app/debug.keystore" ]]; then
+            echo "::error::app/debug.keystore missing from source archive (fixed debug signing key)"
+            fail=1
+          fi
           check "promotion regression tests" core/src/test/kotlin/io/github/deepseekshell/core/RootfsPromoterTest.kt 'RootfsPromoterTest'
           check "install policy reuse gate" core/src/main/kotlin/io/github/deepseekshell/core/RuntimeInstallPolicy.kt 'fun canReuse'
           check "install policy tests" core/src/test/kotlin/io/github/deepseekshell/core/RuntimeInstallPolicyTest.kt 'RuntimeInstallPolicyTest'
