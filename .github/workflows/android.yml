@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "7fc49a05dd6092cfbcfebf6b330cbf4b345d78f4fc96ddad5f2692a902ad9748  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "f6f7409e220dabf791a267a4026a2c0d242a51be71e4116af8a1af6148684e14  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
           # Repacking from /sdcard (fuse) drops executable bits; keep CI robust.
@@ -97,6 +97,13 @@ jobs:
           check "prewarm readset covers package.json" app/src/main/assets/dsh-readset.txt '/package\.json$'
           check "prewarm readset covers native modules" app/src/main/assets/dsh-readset.txt '\.node$'
           check "prewarm triggered on app open" app/src/main/java/io/github/deepseekshell/MainActivity.kt 'RuntimePrewarm\.prewarmOnce'
+          check "root probe helper present" app/src/main/java/io/github/deepseekshell/runtime/RootAccess.kt 'object RootAccess'
+          check "root probe uses fixed su id" app/src/main/java/io/github/deepseekshell/runtime/RootAccess.kt 'arrayOf\("su","-c","id"\)'
+          check "default mode probes root" app/src/main/java/io/github/deepseekshell/MainActivity.kt 'RootAccess\.probeAsync'
+          check "mode persisted in prefs" app/src/main/java/io/github/deepseekshell/MainActivity.kt 'dsh_console'
+          check "immersive hides system bars" app/src/main/java/io/github/deepseekshell/MainActivity.kt 'hide\(WindowInsetsCompat\.Type\.systemBars\(\)\)'
+          check "window fullscreen style" app/src/main/res/values/styles.xml 'windowFullscreen'
+          check "service rejects missing mode" app/src/main/java/io/github/deepseekshell/runtime/RuntimeService.kt '未指定容器模式'
           check "PRoot GPL license text present" THIRD_PARTY_PROOT_LICENSE.txt 'GNU GENERAL PUBLIC LICENSE'
           check "libtalloc LGPL license text present" THIRD_PARTY_TALLOC_LICENSE.txt 'GNU LESSER GENERAL PUBLIC LICENSE'
           for deb in \
