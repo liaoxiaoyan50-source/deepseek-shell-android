@@ -62,7 +62,7 @@ jobs:
         run: |
           set -euo pipefail
           cat payload/source.tar.xz.part* > "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz"
-          echo "31a4e8b882f8bbaaafd12f27dd921cadfc3da5ed15a5ab661f4c2268eaeb1919  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
+          echo "f7e58f729a36bf721e8f5a7eeefa204c436fea23a4c1336324dec1b525cad0fe  $RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" | sha256sum --check
           mkdir -p "$RUNNER_TEMP/deepseek-shell-android"
           tar -xJf "$RUNNER_TEMP/DeepSeekShell-Android-project.tar.xz" -C "$RUNNER_TEMP/deepseek-shell-android"
           # Repacking from /sdcard (fuse) drops executable bits; keep CI robust.
